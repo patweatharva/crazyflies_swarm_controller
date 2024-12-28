@@ -1,0 +1,409 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+
+"""
+Implementation of the behaviours of a single boid.
+"""
+
+
+import numpy as np
+from navigation_control import ProportionalController
+
+class Boid:
+    def __init__(self, *args, **kwargs):
+        self.id = kwargs["id"]
+        self.init_vel = kwargs["initial_vel"]  # 1x2 array
+        self.pos = np.empty((1, 2))  # Initialize as 1x2 array
+
+        self.env = None
+        self.neighbours = None
+        self.obstacles = None
+        self.goal = None
+        self.tolerance = 0.2  # Tolerance threshold to reach goal
+        self.crowd_radius = 0.5
+        self.max_speed = kwargs["max_speed"]
+        self.nav_controller = ProportionalController(self.max_speed, self.tolerance)
+
+        # Behavior scaling factors (can be updated through update_params)
+        self.separation_weight = 0.5
+        self.alignment_weight = 0.1
+        self.cohesion_weight = 0.1
+        self.goal_weight = 0.3
+        self.obstacle_weight = 0.5
+        self.obstacles_pf_weight = 0.2
+
+    def get_pos(self):
+        """
+        Get the position of the boid.
+
+        Returns:
+        pos: np.ndarray
+        """
+        return self.pos
+
+    def get_vel(self):
+        """
+        Get the velocity of the boid.
+
+        Returns:
+        vel: np.ndarray
+        """
+        return self.vel
+
+    def set_pos(self, pos: np.ndarray):
+        """
+        Set the position of the boid.
+
+        Args:
+        pos: np.ndarray
+        """
+        self.pos = pos
+
+    def set_vel(self, vel: np.ndarray):
+        """
+        Set the velocity of the boid.
+
+        Args:
+        vel: np.ndarray
+        """
+        self.vel = vel
+
+    def set_env(self, env: np.ndarray):
+        """
+        Set the map of the environment as seen by boid.
+
+        Args:
+        env: np.ndarray
+        """
+        self.env = env
+
+    def set_neighbours(self, neighbours: np.ndarray):
+        """
+        Set the neighbours of the boid.
+
+        Args:
+        neighbours: np.ndarray
+        """
+        self.neighbours = neighbours
+
+    def set_obstacles(self, obstacle_positions: np.ndarray):
+        """
+        Set the obstacles position wrt the local frame of the boid
+
+        Args:
+        obstacle_positions: np.ndarray
+        """
+        self.obstacles = obstacle_positions
+
+    def set_goal(self, goal: np.ndarray):
+        """
+        Set the goal of the boid
+
+        Args:
+        goal: np.ndarray
+        """
+        self.goal = goal
+
+    def distance_to_goal(self):
+        """Computes the euclidean distance between the current pose and the goal"""
+        if self.goal is not None:
+            return np.linalg.norm(self.pos - self.goal)
+
+    def get_obstacles_in_fov(self, boid_direction:np.float64, obs_directions:np.ndarray, angle_view=np.deg2rad(5)):
+        """
+        Count the obstacles within the field of view (FOV) of the boid's direction.
+
+        Args:
+            boid_direction (float): The current direction of the boid in radians, in the range [0, 2π).
+            obs_directions (np.ndarray): 1D array of obstacle directions in radians, in the range [0, 2π).
+            angle_view (float, optional): Half of the FOV angle in radians.
+
+        Returns:
+            int: The count of obstacles within the FOV of the boid's direction.
+        """
+        upper_bound = (boid_direction + angle_view) % (2 * np.pi)
+        lower_bound = (boid_direction - angle_view) % (2 * np.pi)
+
+        if lower_bound < upper_bound:
+            mask = (obs_directions < upper_bound) & (obs_directions > lower_bound)
+        else:
+            # Wraparound case: range crosses 0
+            mask = (obs_directions < upper_bound) | (obs_directions > lower_bound)
+        return np.sum(mask)
+    
+    def angular_difference(self, angle1:np.float64, angle2:np.float64):
+        """
+        Calculate the smallest angular difference between two angles.
+
+        Args:
+            angle1 (np.float64): The first angle in radians.
+            angle2 (np.float64): The second angle in radians.
+
+        Returns:
+            float: The smallest angular difference between the two angles in radians, 
+                always in the range [0, π].
+        """
+        diff = abs(angle1 - angle2) % (2 * np.pi)
+        return min(diff, 2 * np.pi - diff)
+
+    def compute_velocity(self):
+        """
+        Calculate the velocity of the boid. Combines all behavior velocities.
+
+        Returns:
+        total_vel: np.ndarray (1x2)
+        vels: dict
+        """
+
+        # Naive approach used for testing purposes.
+        separation = self.separation_weight * self._cmd_vel_separation()
+        alignment = self.alignment_weight * self._cmd_vel_alignment()
+        cohesion = self.cohesion_weight * self._cmd_vel_cohesion()
+        goal = self.goal_weight * self._cmd_vel_goal()
+        obstacle_pf = self.obstacles_pf_weight * self._cmd_vel_avoid_obstacle_pf()
+        obstacle_s2a = self.obstacle_weight * self._cmd_vel_avoid_obstacle_s2a()
+
+        total_vel = separation + alignment + cohesion + goal + obstacle_pf + obstacle_s2a
+        # total_vel += self.vel
+
+        # Limit the magnitude of total_vel to self.max_speed
+        magnitude = np.linalg.norm(total_vel)
+        # print(self.max_speed)
+        if magnitude > self.max_speed:
+            total_vel = (total_vel / magnitude) * self.max_speed
+
+        vels = {
+            "alignment": alignment,
+            "cohesion": cohesion,
+            "separation": separation,
+            "move_to_point": goal,
+            "avoid_obstacles": obstacle_pf + obstacle_s2a,
+            "overall": total_vel,
+        }
+
+        return total_vel, vels
+
+
+    def _cmd_vel_separation(self):
+        """
+        Calculate the velocity component for the separation behavior.
+        Makes the boid move away from nearby neighbors to avoid collisions.
+
+        Returns:
+        separation_velocity: np.ndarray (1x2)
+        """
+        separation_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
+        epsilon = 1e-6
+
+        if self.neighbours is not None and len(self.neighbours) > 0:
+            for neighbour in self.neighbours:
+                neighbour_pos = np.array(neighbour[:2]).reshape((1, 2))  # Ensure neighbour_pos is (1x2)
+                direction = self.pos.reshape((1, 2)) - neighbour_pos  # Compute direction as (1x2)
+                distance = np.linalg.norm(direction)  # Compute the distance
+
+                if distance > epsilon and distance < self.crowd_radius:  # Avoid division by zero and too large distances
+                    separation_velocity += direction / (distance**2 + epsilon)  # Inverse square law with epsilon
+
+            # Normalize by the number of neighbors to get the average velocity component
+            separation_velocity /= len(self.neighbours)
+
+        return separation_velocity
+
+    def _cmd_vel_cohesion(self):
+        """
+        Calculate the velocity component for the cohesion behavior.
+        Makes the boid move towards the average position of nearby neighbors.
+
+        Returns:
+        cohesion_velocity: np.ndarray (1x2)
+        """
+        cohesion_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
+        if self.neighbours is not None and len(self.neighbours) > 0:
+            avg_pos = np.mean(
+                [neighbour[:2] for neighbour in self.neighbours], axis=0
+            )  # Average position
+            avg_pos = avg_pos.reshape(1, 2)  # Ensure 1x2 shape
+            cohesion_velocity = (
+                avg_pos - self.pos
+            )  # Vector towards the average position
+
+        return cohesion_velocity
+
+    def _cmd_vel_alignment(self):
+        """
+        Calculate the velocity component for the alignment behavior.
+        Aligns the boid's velocity with the average velocity of nearby neighbors.
+
+        Returns:
+        alignment_velocity: np.ndarray (1x2)
+        """
+        alignment_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
+        if self.neighbours is not None and len(self.neighbours) > 0:
+            avg_vel = np.mean(
+                [neighbour[2:] for neighbour in self.neighbours], axis=0
+            )  # Average velocity
+            avg_vel = avg_vel.reshape(1, 2)  # Ensure 1x2 shape
+            alignment_velocity = (
+                avg_vel - self.vel
+            )  # Vector towards aligning velocities
+
+        return alignment_velocity
+
+    def _cmd_vel_goal(self):
+        """
+        Calculates the velocity component for reaching the goal.
+        Using a proportional controller and arrival method.
+
+        Returns:
+        goal_velocity: np.ndarray (1x2)
+        """
+        if self.goal is not None and self.pos is not None:
+            d2g = self.distance_to_goal()
+            # if d2g < self.tolerance:
+            #     print(f"Goal Zone reached by boid_{self.id}")
+            return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
+        else:
+            return np.zeros((1, 2))
+
+    def _cmd_vel_avoid_obstacle_s2a(self):
+        """
+        Calculates the velocity component for steer the obstacle with less time of collision
+        
+        Returns:
+        avoid_obs_velocity: np.ndarray (1x2)
+        """
+        avoid_obs_velocity = np.zeros((1, 2))
+        angle_step = np.deg2rad(10)
+
+        if self.goal is not None:
+            if np.linalg.norm(self.goal - self.pos)  <= self.crowd_radius:
+                return avoid_obs_velocity
+
+        if self.obstacles is not None and self.obstacles.shape[0] > 0 and np.any(self.vel != 0) and self.goal is not None:
+            boid_direction = np.arctan2(self.vel[0,1], self.vel[0,0]) % (2 * np.pi) # np.float64
+            obs_directions = np.arctan2(self.obstacles[:, 1], self.obstacles[:, 0]) % (2 * np.pi) # (N,) 1D np.ndarray
+
+            # Find the best direction with the least obstacles in FOV
+            min_distance = np.min(np.linalg.norm(self.obstacles, axis=1))
+            
+            min_count = float('inf')
+            best_direction = boid_direction
+            for i in range(int(2*np.pi/angle_step)):
+                new_direction = (boid_direction + i*angle_step) % (2 * np.pi)
+                count = self.get_obstacles_in_fov(new_direction, obs_directions)
+                
+                if count < min_count:
+                    min_count = count
+                    best_direction = new_direction
+                elif count == min_count:
+                    new_diff = self.angular_difference(new_direction, boid_direction)
+                    best_diff = self.angular_difference(best_direction, boid_direction)
+                    if new_diff < best_diff:
+                        best_direction = new_direction
+
+            avoid_obs_velocity = 1/(min_distance**2 + 1e-6) * np.array([[np.cos(best_direction), np.sin(best_direction)]])
+        return avoid_obs_velocity
+    
+    def _cmd_vel_avoid_obstacle_pf(self):
+        """
+        Calculates the velocity component for avoiding obstacles using the inverse cube law. Creating
+        a Potential Field around obstacles
+
+        Returns:
+        avoid_obs_velocity: np.ndarray (1x2)
+        """
+        avoid_obs_velocity = np.zeros((1, 2))
+        epsilon = 1e-6
+
+        if self.obstacles is not None and self.obstacles.shape[0] > 0:
+            for obstacle in self.obstacles:
+                obstacle_pos = np.array(obstacle[:2]).reshape((1, 2))  # Ensure obstacle_pos is (1x2)
+                direction = - obstacle_pos  # Compute direction as (1x2)
+                distance = np.linalg.norm(direction)  # Compute the distance
+
+                if distance > epsilon and distance < 0.15:  # Avoid division by zero and too large distances
+                    avoid_obs_velocity += direction / (distance**2 + epsilon)  # Inverse square law with epsilon
+
+            # Normalize by the number of neighbors to get the average velocity component
+            avoid_obs_velocity /= len(self.obstacles)
+
+        return avoid_obs_velocity
+
+    def _cmd_vel_total(self):
+        """
+        Calculate the total velocity using prioritized acceleration allocation.
+        Behaviors are prioritized in order: obstacle avoidance > separation > goal > alignment > cohesion
+        
+        Returns:
+        total_vel: np.ndarray (1x2)
+        vels: dict containing individual and combined velocities
+        """
+        # Initialize velocities
+        total_vel = np.zeros((1, 2))
+        maximum_velocity = self.max_speed
+        remaining_magnitude = maximum_velocity
+        
+        # Priority order (highest to lowest)
+        behaviors = [
+            ('avoid_obstacles', self._cmd_vel_obstacle_helper, 1.0),
+            ('separation', self._cmd_vel_separation, self.separation_weight), 
+            ('move_to_point', self._cmd_vel_goal, self.goal_weight),
+            ('alignment', self._cmd_vel_alignment, self.alignment_weight),
+            ('cohesion', self._cmd_vel_cohesion, self.cohesion_weight)
+        ]
+        
+        # Dictionary to store individual velocities
+        vels = {}
+        
+        # Apply behaviors in priority order
+        for name, behavior_func, weight in behaviors:
+            # Get the desired velocity for this behavior
+            desired_vel = behavior_func() * weight
+            desired_magnitude = np.linalg.norm(desired_vel)
+
+            if desired_magnitude > 0:
+                # Scale the velocity if it exceeds remaining magnitude
+                if desired_magnitude > remaining_magnitude:
+                    desired_vel = (desired_vel / desired_magnitude) * remaining_magnitude
+                
+                # Update total velocity and remaining magnitude
+                total_vel += desired_vel
+                current_magnitude = np.linalg.norm(total_vel)
+                
+                # Ensure we don't exceed maximum velocity
+                if current_magnitude > maximum_velocity:
+                    total_vel = (total_vel / current_magnitude) * maximum_velocity
+                    remaining_magnitude = 0
+                else:
+                    remaining_magnitude = maximum_velocity - current_magnitude
+    
+            # Store individual velocity components
+            vels[name] = desired_vel
+        
+        vels['overall'] = total_vel
+        return total_vel, vels
+    
+    def _cmd_vel_obstacle_helper(self):
+        return (self.obstacle_weight * self._cmd_vel_avoid_obstacle_s2a()) + (self.obstacles_pf_weight * self._cmd_vel_avoid_obstacle_pf())
+
+    def update_params(self, params: dict) -> None:
+        """
+        Update the behavior parameters dynamically.
+
+        Args:
+        params: dict
+        """
+        if "separation_weight" in params:
+            self.separation_weight = params["separation_weight"]
+        if "alignment_weight" in params:
+            self.alignment_weight = params["alignment_weight"]
+        if "cohesion_weight" in params:
+            self.cohesion_weight = params["cohesion_weight"]
+        if "move_to_point_weight" in params:
+            self.goal_weight = params["move_to_point_weight"]
+        if "avoid_obstacles_weight" in params:
+            self.obstacle_weight = params["avoid_obstacles_weight"]
+        if "max_speed" in params:
+            self.max_speed = params["max_speed"]
+        if "obstacle_pf_weight" in params:
+            self.obstacles_pf_weight = params["obstacle_pf_weight"]
