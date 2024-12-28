@@ -7,7 +7,7 @@ Implementation of the behaviours of a single boid.
 
 
 import numpy as np
-from navigation_control import ProportionalController
+from .navigation_control import ProportionalController
 
 class Boid:
     def __init__(self, *args, **kwargs):

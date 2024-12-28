@@ -1,0 +1,57 @@
+#ifndef PERCEPTIVE_FIELD_NODE_H
+#define PERCEPTIVE_FIELD_NODE_H
+
+#include <rclcpp/rclcpp.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <nav_msgs/msg/occupancy_grid.hpp>
+#include "crazyflies_swarm_controller/msg/perceptive_field.hpp"
+#include <geometry_msgs/msg/pose.hpp>
+#include <geometry_msgs/msg/point.hpp>
+#include <tf2/LinearMath/Quaternion.h>
+#include <vector>
+#include <string>
+
+class PerceptiveFieldNode : public rclcpp::Node {
+public:
+    PerceptiveFieldNode();
+
+private:
+    // Node parameters
+    int number_of_robots;
+    int num_rays; // Number of rays to cast
+    double perceptive_radius;
+    double fov_alpha;
+    double fov_azimuth;
+    double obstacle_threshold;
+    int dilation_radius;
+
+    // Boundaries of the FOV
+    double lower_bound_1;
+    double upper_bound_1;
+    double lower_bound_2;
+    double upper_bound_2;
+
+    // Subscribers and Publishers
+    rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_sub;
+    std::vector<rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr> odom_subs;
+    std::vector<nav_msgs::msg::Odometry> odom_data;
+
+    // Publisher for perceptive fields
+    std::vector<rclcpp::Publisher<crazyflies_swarm_controller::msg::PerceptiveField>::SharedPtr> pf_pubs;
+
+    // Timer for processing
+    rclcpp::TimerBase::SharedPtr timer;
+
+    // Map data
+    nav_msgs::msg::OccupancyGrid map;
+
+    // Callback functions
+    void occupancyGridCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg);
+    void odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg, int robot_id);
+    void timerCallback();
+
+    // Helper function for line-of-sight check
+    bool hasLineOfSight(const geometry_msgs::msg::Point& start, const geometry_msgs::msg::Point& end);
+};
+
+#endif // PERCEPTIVE_FIELD_NODE_H

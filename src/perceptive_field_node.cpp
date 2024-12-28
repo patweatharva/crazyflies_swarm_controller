@@ -1,0 +1,280 @@
+#include "crazyflies_swarm_controller/perceptive_field_node.hpp"
+
+PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
+
+    RCLCPP_INFO(this->get_logger(), "Waiting for all required parameters...");
+
+    // Declare and get parameters
+    this->declare_parameter<int>("num_of_robots", 0);
+    this->declare_parameter<double>("view_radius", 0.0);
+    this->declare_parameter<double>("view_fov_alpha", 0.0);
+    this->declare_parameter<double>("view_fov_azimuth", 0.0);
+    this->declare_parameter<double>("obstacle_threshold", 50.0);
+    this->declare_parameter<int>("num_rays", 36);
+    this->declare_parameter<int>("robot_config", 1);
+
+    this->get_parameter("num_of_robots", number_of_robots);
+    this->get_parameter("view_radius", perceptive_radius);
+    this->get_parameter("view_fov_alpha", fov_alpha);
+    this->get_parameter("view_fov_azimuth", fov_azimuth);
+    this->get_parameter("obstacle_threshold", obstacle_threshold);
+    this->get_parameter("num_rays", num_rays);
+    this->get_parameter("robot_config", dilation_radius);
+
+    RCLCPP_INFO(this->get_logger(), "All parameters are successfully loaded:");
+    RCLCPP_INFO(this->get_logger(), "  num_of_robots: %d", number_of_robots);
+    RCLCPP_INFO(this->get_logger(), "  view_radius: %f", perceptive_radius);
+    RCLCPP_INFO(this->get_logger(), "  view_fov_alpha: %f", fov_alpha);
+    RCLCPP_INFO(this->get_logger(), "  view_fov_azimuth: %f", fov_azimuth);
+
+    // Boundaries
+    lower_bound_1 = fov_azimuth - (fov_alpha / 2.0);
+    upper_bound_1 = fov_azimuth + (fov_alpha / 2.0);
+    lower_bound_2 = -fov_azimuth - (fov_alpha / 2.0);
+    upper_bound_2 = -fov_azimuth + (fov_alpha / 2.0);
+
+    // Initialize subscribers and publishers
+    map_sub = this->create_subscription<nav_msgs::msg::OccupancyGrid>(
+        "/map", 10, std::bind(&PerceptiveFieldNode::occupancyGridCallback, this, std::placeholders::_1));
+
+    for (int i = 1; i < number_of_robots+1; ++i) {
+        // Odometry subscriber for each robot
+        std::string topic_name = "/cf_" + std::to_string(i) + "/odom";
+        odom_subs.push_back(this->create_subscription<nav_msgs::msg::Odometry>(
+            topic_name, 10, [this, i](nav_msgs::msg::Odometry::SharedPtr msg) {
+                odomCallback(msg, i);
+            }));
+
+        // Publisher for perceptive field of each robot
+        std::string pub_topic = "/cf_" + std::to_string(i) + "/pf";
+        pf_pubs.push_back(this->create_publisher<crazyflies_swarm_controller::msg::PerceptiveField>(pub_topic, 10));
+    }
+
+    // Timer to process data periodically
+    timer = this->create_wall_timer(
+        std::chrono::milliseconds(10), std::bind(&PerceptiveFieldNode::timerCallback, this));
+
+    // Resize odometry data vector
+    odom_data.resize(number_of_robots);
+
+    RCLCPP_INFO(this->get_logger(), "Perceptive Field Node Initialized");
+}
+
+void PerceptiveFieldNode::occupancyGridCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
+    // Create a temporary variable to hold the processed map
+    nav_msgs::msg::OccupancyGrid processed_map = *msg;
+
+    int map_width = processed_map.info.width;
+    int map_height = processed_map.info.height;
+
+    // Prepare a copy of the map data for processing
+    std::vector<int8_t> dilated_data = processed_map.data;
+
+    // Iterate through all cells in the map
+    for (int y = 0; y < map_height; ++y) {
+        for (int x = 0; x < map_width; ++x) {
+            int index = y * map_width + x;
+            if (processed_map.data[index] > obstacle_threshold) { // Check if the cell is an obstacle
+                // Apply dilation: Mark neighboring cells as obstacles
+                for (int dy = -dilation_radius; dy <= dilation_radius; ++dy) {
+                    for (int dx = -dilation_radius; dx <= dilation_radius; ++dx) {
+                        int nx = x + dx;
+                        int ny = y + dy;
+                        if (nx >= 0 && nx < map_width && ny >= 0 && ny < map_height) {
+                            int neighbor_index = ny * map_width + nx;
+                            dilated_data[neighbor_index] = 100; // Mark as obstacle
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Replace the map data with the dilated version
+    processed_map.data = dilated_data;
+
+    // Safely update the member variable only after processing is complete
+    map = processed_map;
+}
+
+void PerceptiveFieldNode::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg, int robot_id) {
+    odom_data[robot_id-1] = *msg;
+}
+
+bool PerceptiveFieldNode::hasLineOfSight(const geometry_msgs::msg::Point& start, const geometry_msgs::msg::Point& end) {
+
+    int map_width = map.info.width;
+    int map_height = map.info.height;
+    double resolution = map.info.resolution;
+    geometry_msgs::msg::Point origin = map.info.origin.position;
+
+    // Convert world coordinates to grid coordinates
+    int start_x = static_cast<int>((start.x - origin.x) / resolution);
+    int start_y = static_cast<int>((start.y - origin.y) / resolution);
+    int end_x = static_cast<int>((end.x - origin.x) / resolution);
+    int end_y = static_cast<int>((end.y - origin.y) / resolution);
+
+    // Ray-cast from start to end using Bresenham's algorithm
+    int dx = abs(end_x - start_x), sx = start_x < end_x ? 1 : -1;
+    int dy = -abs(end_y - start_y), sy = start_y < end_y ? 1 : -1;
+    int err = dx + dy;
+
+    while (true) {
+        // Check if the cell is an obstacle
+        if (start_x < 0 || start_x >= map_width || start_y < 0 || start_y >= map_height) {
+            return false; // Out of bounds means no LOS
+        }
+        int index = start_y * map_width + start_x;
+        if (map.data[index] > obstacle_threshold) {
+            return false; // Obstacle blocks LOS
+        }
+
+        // Check if the end point is reached
+        if (start_x == end_x && start_y == end_y) break;
+
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            start_x += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            start_y += sy;
+        }
+    }
+
+    return true; // Clear line of sight
+}
+
+void PerceptiveFieldNode::timerCallback() {
+    // Ensure all odometry data is available
+    if (odom_data.size() != static_cast<std::size_t>(number_of_robots) && map.data.empty()) {
+        RCLCPP_WARN(this->get_logger(), "Waiting for all odometry data to be available...");
+        return;
+    }
+
+
+    for (int i = 0; i < number_of_robots; ++i) {
+        const auto& current_odom = odom_data[i];
+        crazyflies_swarm_controller::msg::PerceptiveField pf_msg;
+
+        geometry_msgs::msg::Point current_position = current_odom.pose.pose.position;
+        tf2::Quaternion q(
+            current_odom.pose.pose.orientation.x,
+            current_odom.pose.pose.orientation.y,
+            current_odom.pose.pose.orientation.z,
+            current_odom.pose.pose.orientation.w
+        );
+
+        double yaw = std::atan2(current_odom.twist.twist.linear.y, current_odom.twist.twist.linear.x);
+
+        // Collect neighbors within perceptive radius
+        std::vector<nav_msgs::msg::Odometry> neighbors;
+        neighbors.push_back(odom_data[i]);
+        for (int j = 0; j < number_of_robots; ++j) {
+            if (i == j) continue;
+
+            const auto& other_odom = odom_data[j];
+            double dx = other_odom.pose.pose.position.x - current_position.x;
+            double dy = other_odom.pose.pose.position.y - current_position.y;
+            double distance_squared = dx * dx + dy * dy;
+
+            // Check if the obstacle is within the perceptive radius
+            if (distance_squared <= (perceptive_radius * perceptive_radius)) {
+                // // Transform coordinates to local frame based on current yaw
+                // double dx_local = dx * std::cos(-yaw) - dy * std::sin(-yaw);
+                // double dy_local = dx * std::sin(-yaw) + dy * std::cos(-yaw);
+
+                // // Determine if the obstacle is within the FOV
+                // double d_fov = std::atan2(dy_local, dx_local);
+
+                // if (((d_fov >= lower_bound_1 && d_fov <= upper_bound_1) ||
+                //     (d_fov >= lower_bound_2 && d_fov <= upper_bound_2)) &&
+                //     hasLineOfSight(current_position, other_odom.pose.pose.position)) {
+                  neighbors.push_back(other_odom);
+                // }
+            }
+        }
+
+        // Process obstacles from the map within perceptive radius using ray casting
+        std::vector<geometry_msgs::msg::Pose> obstacles;
+        {
+            double resolution = map.info.resolution;
+            geometry_msgs::msg::Point origin = map.info.origin.position;
+            int map_width = map.info.width;
+            int map_height = map.info.height;
+
+            double angle_step = 2 * M_PI / num_rays;
+            double step_size = resolution / 2.0;
+
+            for (int ray = 0; ray < num_rays; ++ray) {
+                double ray_angle = yaw + ray * angle_step;
+                ray_angle = std::atan2(std::sin(ray_angle), std::cos(ray_angle)); // Normalize angle
+
+                geometry_msgs::msg::Pose closest_obstacle;
+                bool obstacle_found = false;
+
+                for (double r = 0; r <= perceptive_radius; r += step_size) {
+                    // Calculate the grid cell coordinates
+                    double ray_x = current_position.x + r * cos(ray_angle);
+                    double ray_y = current_position.y + r * sin(ray_angle);
+
+                    int grid_x = static_cast<int> ((ray_x - origin.x) / resolution);
+                    int grid_y = static_cast<int> ((ray_y - origin.y) / resolution);
+
+                    if (grid_x < 0 || grid_x >= map_width || grid_y < 0 || grid_y >= map_height) {
+                        break; // Out of map bounds
+                    }
+
+                    int index = grid_y * map_width + grid_x;
+                    if (map.data[index] > obstacle_threshold) { // Assuming a threshold for occupancy
+                        // Transform to local frame
+                        double dx_local = (ray_x - current_position.x) * std::cos(-yaw) -
+                            (ray_y - current_position.y) * std::sin(-yaw);
+                        double dy_local = (ray_x - current_position.x) * std::sin(-yaw) +
+                            (ray_y - current_position.y) * std::cos(-yaw);
+
+                        // Determine if the obstacle is within the FOV
+                        double d_fov = std::atan2(dy_local, dx_local);
+
+                        if ((d_fov >= lower_bound_1 && d_fov <= upper_bound_1) ||
+                            (d_fov >= lower_bound_2 && d_fov <= upper_bound_2)) {
+                            
+                            dx_local = (ray_x - current_position.x) * std::cos(0) -
+                            (ray_y - current_position.y) * std::sin(0);
+                            dy_local = (ray_x - current_position.x) * std::sin(0) +
+                            (ray_y - current_position.y) * std::cos(0);
+
+                            closest_obstacle.position.x = dx_local;
+                            closest_obstacle.position.y = dy_local;
+                            closest_obstacle.position.z = 0;
+
+                            obstacle_found = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (obstacle_found) {
+                    obstacles.push_back(closest_obstacle);
+                }
+            }
+        }
+
+        // Assign neighbors and obstacles to perceptive field message
+        pf_msg.neighbours = neighbors;
+        pf_msg.obstacles = obstacles;
+
+        // Publish perceptive field message
+        pf_pubs[i]->publish(pf_msg);
+    }
+}
+
+int main(int argc, char** argv) {
+    rclcpp::init(argc, argv);
+    auto node = std::make_shared<PerceptiveFieldNode>();
+
+    rclcpp::spin(node);
+    rclcpp::shutdown();
+    return 0;
+}
