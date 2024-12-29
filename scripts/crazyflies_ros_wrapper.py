@@ -5,11 +5,16 @@ import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
 from geometry_msgs.msg import Twist, Point, PoseStamped
+from rclpy.qos import QoSProfile, QoSDurabilityPolicy, QoSHistoryPolicy
 from nav_msgs.msg import Odometry
+from rcl_interfaces.msg import ParameterEvent
 from visualization_msgs.msg import MarkerArray, Marker
+from ament_index_python.packages import get_package_share_directory
 from std_msgs.msg import Float64
 import numpy as np
 from crazyflies_swarm_controller.msg import PerceptiveField
+import os
+import yaml
 
 
 class BoidROSWrapper(Node):
@@ -30,33 +35,44 @@ class BoidROSWrapper(Node):
         self.name = namespace
         self.get_logger().info(f"Initializing BoidROSWrapper for robot_id: {self.robot_id}")
 
-        # Parameters
-        self.declare_parameters(
-            namespace='',
-            parameters=[
-                ('view_radius', 0.5),
-                ('max_speed', 3.0),
-                ('init_vel_x', 0.0),
-                ('init_vel_y', 0.0)
-            ]
+        # Get the YAML file path from the package's config directory
+        yaml_file = os.path.join(
+            get_package_share_directory('crazyflies_swarm_controller'), 'config', 'swarm.yaml'
         )
 
-        # self.number_of_robots = self.get_parameter('num_of_robots').get_parameter_value().integer_value
-        self.view_radius = self.get_parameter('view_radius').get_parameter_value().double_value
-        self.max_speed = self.get_parameter('max_speed').get_parameter_value().double_value
-        initial_vel = np.array([[
-            self.get_parameter('init_vel_x').get_parameter_value().double_value,
-            self.get_parameter('init_vel_y').get_parameter_value().double_value
-        ]])
+        # Load parameters from the YAML file
+        try:
+            params = self.load_yaml_params(yaml_file)
+            if not params:
+                raise ValueError("YAML file is empty or parameters not found.")
+        except Exception as e:
+            self.get_logger().error(f"Failed to load parameters: {e}")
+            return
+
+        # Validate critical parameters
+        try:
+            self.max_speed = params['max_speed']
+        except KeyError:
+            self.get_logger().error("Missing 'max_speed' parameter in YAML configuration.")
+            raise
+
+        initial_vel = np.array([[0, 0]])
 
         # Initialize Boid
         self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, max_speed=self.max_speed)
+
+        # Update params
+        try:
+            self.robot.update_params(params)
+        except Exception as e:
+            self.get_logger().error(f"Error updating Boid parameters: {e}")
+            return
 
         # Path tracking
         self.path_points = []
         self.path_update_threshold = 0.1
         self.max_path_length = 1000
-        
+
         # Generate random color
         np.random.seed(self.robot_id)
         self.color = np.random.rand(3)
@@ -64,8 +80,16 @@ class BoidROSWrapper(Node):
         # Subscribers
         # self.odom_sub = self.create_subscription(Odometry, f'/{self.name}/odom', self.odom_callback, 10)
         self.pf_sub = self.create_subscription(PerceptiveField, f'/{self.name}/pf', self.pf_callback, 10)
-        self.goal_sub = self.create_subscription(PoseStamped, '/move_base_simple/goal', self.goal_callback, 10)
-        self.param_sub = self.create_subscription(Float64, '/parameter_updates', self.param_callback, 10)
+        self.goal_sub = self.create_subscription(PoseStamped, '/goal_pose', self.goal_callback, 10)
+        
+        # Subscribe to parameter events
+        qos_profile = QoSProfile(
+            depth=10,
+            durability=QoSDurabilityPolicy.VOLATILE,
+            history=QoSHistoryPolicy.KEEP_LAST
+        )
+        self.create_subscription(ParameterEvent, '/parameter_events', self.param_callback, qos_profile)
+
 
         # Publishers
         self.cmd_vel_pub = self.create_publisher(Twist, f'/{self.name}/cmd_vel', 10)
@@ -74,6 +98,25 @@ class BoidROSWrapper(Node):
         # Timer
         self.timer = self.create_timer(0.1, self.publish_visualizations)
         self.velocities = None
+
+    def load_yaml_params(self, yaml_file):
+        """
+        Load parameters from a YAML file located in the config directory.
+
+        Args:
+            yaml_file (str): Path to the YAML file.
+
+        Returns:
+            dict: Parameters loaded from the YAML file.
+        """
+        try:
+            with open(yaml_file, 'r') as file:
+                params = yaml.safe_load(file)
+                return params.get('boid_params', {}).get('ros__parameters', {})
+        except Exception as e:
+            self.get_logger().error(f"Error reading YAML file: {e}")
+            return {}
+
 
     def publish_cmd_vel(self, vel: np.ndarray):
         """
@@ -88,12 +131,31 @@ class BoidROSWrapper(Node):
         cmd.linear.y = vel[0, 1]
         self.cmd_vel_pub.publish(cmd)
 
-    def param_callback(self, msg):
+    def param_callback(self, msg: ParameterEvent):
         """
-        Updates flocking parameters
+        Callback to handle parameter changes from the /parameter_events topic.
         """
+        updated_params = {}
 
-        pass
+        for parameter in msg.changed_parameters:
+            if parameter.name == 'separation_weight':
+                updated_params['separation_weight'] = parameter.value.double_value
+            elif parameter.name == 'alignment_weight':
+                updated_params['alignment_weight'] = parameter.value.double_value
+            elif parameter.name == 'cohesion_weight':
+                updated_params['cohesion_weight'] = parameter.value.double_value
+            elif parameter.name == 'move_to_point_weight':
+                updated_params['move_to_point_weight'] = parameter.value.double_value
+            elif parameter.name == 'avoid_obstacles_weight':
+                updated_params['avoid_obstacles_weight'] = parameter.value.double_value
+            elif parameter.name == 'max_speed':
+                updated_params['max_speed'] = parameter.value.double_value
+            elif parameter.name == 'obstacle_pf_weight':
+                updated_params['obstacle_pf_weight'] = parameter.value.double_value
+
+        if updated_params:
+            self.robot.update_params(updated_params)
+            self.get_logger().info(f"Updated parameters: {updated_params}")
 
     def goal_callback(self, msg: PoseStamped):
         """
@@ -108,7 +170,7 @@ class BoidROSWrapper(Node):
         Callback for odometry
         """
 
-        self.get_logger().info(f"Received {msg.pose.pose.position.x} , {msg.pose.pose.position.y} for robot {self.robot_id}")
+        # self.get_logger().info(f"Received {msg.pose.pose.position.x} , {msg.pose.pose.position.y} for robot {self.robot_id}")
         position = np.array([[msg.pose.pose.position.x, msg.pose.pose.position.y]])
         velocity = np.array([[msg.twist.twist.linear.x, msg.twist.twist.linear.y]])
         self.robot.set_pos(position)
@@ -120,6 +182,9 @@ class BoidROSWrapper(Node):
         This will be used as the main control loop.
         
         """
+
+        self.get_logger().info(f"All weight parameters: {self.robot.alignment_weight}")
+        
 
         odom = msg.neighbours[0]
         self.odom_callback(odom)
@@ -134,7 +199,7 @@ class BoidROSWrapper(Node):
         self.robot.set_obstacles(obstacles)
 
         total_vel, vels = self.robot.compute_velocity()
-        self.publish_cmd_vel(total_vel)
+        # self.publish_cmd_vel(total_vel)
         self.velocities = vels
 
     def publish_visualizations(self):
