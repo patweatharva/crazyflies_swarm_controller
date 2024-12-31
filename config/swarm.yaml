@@ -1,0 +1,18 @@
+boid_params:
+  ros__parameters:
+    separation_weight: 0.7
+    alignment_weight: 0.8
+    cohesion_weight: 0.2
+    move_to_point_weight: 0.4
+    avoid_obstacles_weight: 0.5
+    max_speed: 1.0
+    obstacle_pf_weight: 0.0
+perceptive_field_node:
+  ros__parameters:
+    num_of_robots: 4
+    view_radius: 1.0
+    view_fov_alpha: 3.14
+    view_fov_azimuth: 1.57
+    obstacle_threshold: 50.0
+    num_rays: 36
+    robot_config: 1
