@@ -63,6 +63,7 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
 void PerceptiveFieldNode::occupancyGridCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
     // Create a temporary variable to hold the processed map
     nav_msgs::msg::OccupancyGrid processed_map = *msg;
+    RCLCPP_INFO(this->get_logger(), "All parameters are successfully loaded:");
 
     int map_width = processed_map.info.width;
     int map_height = processed_map.info.height;

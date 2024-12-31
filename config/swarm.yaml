@@ -10,7 +10,7 @@ boid_params:
 perceptive_field_node:
   ros__parameters:
     num_of_robots: 4
-    view_radius: 5.0
+    view_radius: 1.0
     view_fov_alpha: 3.14
     view_fov_azimuth: 1.57
     obstacle_threshold: 50.0

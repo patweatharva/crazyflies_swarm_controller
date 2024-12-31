@@ -10,7 +10,7 @@ from nav_msgs.msg import Odometry
 from rcl_interfaces.msg import ParameterEvent
 from visualization_msgs.msg import MarkerArray, Marker
 from ament_index_python.packages import get_package_share_directory
-from std_msgs.msg import Float64
+from std_msgs.msg import Header
 import numpy as np
 from crazyflies_swarm_controller.msg import PerceptiveField
 import os
@@ -42,9 +42,10 @@ class BoidROSWrapper(Node):
 
         # Load parameters from the YAML file
         try:
-            params = self.load_yaml_params(yaml_file)
+            params, self.view_radius = self.load_yaml_params(yaml_file)
             if not params:
                 raise ValueError("YAML file is empty or parameters not found.")
+            
         except Exception as e:
             self.get_logger().error(f"Failed to load parameters: {e}")
             return
@@ -72,6 +73,7 @@ class BoidROSWrapper(Node):
         self.path_points = []
         self.path_update_threshold = 0.1
         self.max_path_length = 1000
+        self.initial_position = None
 
         # Generate random color
         np.random.seed(self.robot_id)
@@ -108,14 +110,18 @@ class BoidROSWrapper(Node):
 
         Returns:
             dict: Parameters loaded from the YAML file.
+            view_radius
         """
         try:
             with open(yaml_file, 'r') as file:
                 params = yaml.safe_load(file)
-                return params.get('boid_params', {}).get('ros__parameters', {})
+                boid_params = params.get('boid_params', {}).get('ros__parameters', {})
+                view_radius = params.get('perceptive_field_node', {}).get('ros__parameters', {}).get('view_radius', 5.0)
+                return boid_params, view_radius
+            
         except Exception as e:
             self.get_logger().error(f"Error reading YAML file: {e}")
-            return {}
+            return {}, 5.0
 
 
     def publish_cmd_vel(self, vel: np.ndarray):
@@ -183,9 +189,6 @@ class BoidROSWrapper(Node):
         
         """
 
-        self.get_logger().info(f"All weight parameters: {self.robot.alignment_weight}")
-        
-
         odom = msg.neighbours[0]
         self.odom_callback(odom)
 
@@ -199,41 +202,169 @@ class BoidROSWrapper(Node):
         self.robot.set_obstacles(obstacles)
 
         total_vel, vels = self.robot.compute_velocity()
-        # self.publish_cmd_vel(total_vel)
+        self.publish_cmd_vel(total_vel)
+
+        self.update_path(odom.pose.pose.position)
         self.velocities = vels
 
+    def update_path(self, current_position):
+        """
+        Update the list of path points with the current position if it has moved
+        more than a certain threshold distance.
+        """
+
+        if self.initial_position is None:
+            self.initial_position = Point(x=current_position.x, y=current_position.y, z=0.0)
+            return
+
+        # If the path is empty, add the first point
+        if not self.path_points:
+            distance = np.sqrt(
+            (current_position.x - self.initial_position.x) ** 2 +
+            (current_position.y - self.initial_position.y) ** 2
+            )
+            
+            if distance > self.path_update_threshold:
+                self.path_points.append(Point(x=current_position.x, y=current_position.y, z=0.0))
+            return
+
+        # Calculate the distance from the last point
+        last_point = self.path_points[-1]
+        distance = np.sqrt(
+            (current_position.x - last_point.x) ** 2 + (current_position.y - last_point.y) ** 2
+        )
+
+        # Add the point only if the distance exceeds the threshold
+        if distance > self.path_update_threshold:
+            self.path_points.append(Point(x=current_position.x, y=current_position.y, z=0.0))
+
+            if len(self.path_points) > self.max_path_length:
+                self.path_points.pop(0)
+
+    def publish_path_marker(self):
+        """
+        Publish a line strip marker representing the boid's path.
+        """
+        
+        path_marker = Marker()
+        path_marker.header = Header(frame_id="world", stamp=self.get_clock().now().to_msg())
+        path_marker.ns = "path"
+        path_marker.id = 0
+        path_marker.type = Marker.LINE_STRIP
+        path_marker.action = Marker.ADD
+
+        # Assign the accumulated path points
+        path_marker.points = self.path_points
+
+        # Configure marker appearance
+        path_marker.scale.x = 0.05
+        path_marker.color.r = self.color[0]
+        path_marker.color.g = self.color[1]
+        path_marker.color.b = self.color[2]
+        path_marker.color.a = 0.8
+
+        self.marker_pub.publish(MarkerArray(markers=[path_marker]))
+
+    def publish_velocity_markers(self, vels):
+        """
+        Visualizes the boid's velocities in RViz, relative to the robot's base_link frame.
+
+        Args:
+            vels (dict): Dictionary of velocities for individual behaviours and overall velocity.
+                        Example: {"alignment": [vx, vy], "cohesion": [vx, vy], "separation": [vx, vy], "overall": [vx, vy]}
+        """
+        # Clear marker array
+
+        marker_array = MarkerArray()
+        frame_id = self.get_namespace()
+
+        # Boid's position marker (circle)
+        position_marker = Marker()
+        position_marker.header.frame_id = frame_id
+        position_marker.header.stamp = self.get_clock().now().to_msg()
+        position_marker.ns = "boid_range"
+        position_marker.id = 0
+        position_marker.type = Marker.SPHERE
+        position_marker.action = Marker.ADD
+        position_marker.pose.position.x = 0.0
+        position_marker.pose.position.y = 0.0
+        position_marker.pose.position.z = 0.0
+        position_marker.scale.x = self.view_radius * 2
+        position_marker.scale.y = self.view_radius * 2
+        position_marker.scale.z = 0.1
+        position_marker.color.r = 0.0
+        position_marker.color.g = 0.0
+        position_marker.color.b = 1.0
+        position_marker.color.a = 0.05
+        marker_array.markers.append(position_marker)
+
+        # Velocity markers (arrows for each behaviour)
+        marker_id = 1
+        colors = {
+            "alignment": (1.0, 0.0, 0.0),  # Red
+            "cohesion": (0.0, 1.0, 0.0),  # Green
+            "separation": (0.0, 0.0, 1.0),  # Blue
+            "move_to_point": (1.0, 0.5, 0.0),  # Orange
+            "avoid_obstacles": (0.5, 0.0, 0.5),  # Purple
+            "overall": (1.0, 1.0, 0.0),  # Yellow
+        }
+
+        for behaviour, velocity in vels.items():
+            velocity_marker = Marker()
+            velocity_marker.header.frame_id = frame_id
+            velocity_marker.header.stamp = self.get_clock().now().to_msg()
+            velocity_marker.ns = "boid_velocity"
+            velocity_marker.id = marker_id
+            velocity_marker.type = Marker.ARROW
+            velocity_marker.action = Marker.ADD
+
+            # Start and end points of the arrow
+            start_point = Point()
+            start_point.x = 0.0 # Always relative to the base_link frame
+            start_point.y = 0.0
+            start_point.z = 0.0
+
+            end_point = Point()
+            end_point.x = velocity[0, 0]
+            end_point.y = velocity[0, 1] # Velocity determines the length and direction of the arrow
+            end_point.z = 0.0
+
+            velocity_marker.points = [start_point, end_point]
+            velocity_marker.scale.x = 0.05  # Shaft diameter
+            velocity_marker.scale.y = 0.1  # Head diameter
+            velocity_marker.scale.z = 0.1  # Head length
+
+            # Assign color based on behaviour
+            color = colors.get(
+                behaviour, (0.5, 0.5, 0.5)
+            )  # Default to gray if behaviour is unrecognized
+            velocity_marker.color.r = color[0]
+            velocity_marker.color.g = color[1]
+            velocity_marker.color.b = color[2]
+            velocity_marker.color.a = 0.8
+
+            marker_array.markers.append(velocity_marker)
+            marker_id += 1
+
+        # Publish the marker array
+        self.marker_pub.publish(marker_array)
+
     def publish_visualizations(self):
+        """
+        Publish all visualization markers (path and velocities) periodically.
+        """
+
+        self.publish_path_marker()
         if self.velocities is not None:
             self.publish_velocity_markers(self.velocities)
 
-    def publish_velocity_markers(self, vels):
-        marker_array = MarkerArray()
-        frame_id = f"{self.name}/base_link"
-
-        for idx, (key, vel) in enumerate(vels.items()):
-            marker = Marker()
-            marker.header.frame_id = frame_id
-            marker.header.stamp = self.get_clock().now().to_msg()
-            marker.ns = 'velocity'
-            marker.id = idx
-            marker.type = Marker.ARROW
-            marker.action = Marker.ADD
-            start = Point(x=0.0, y=0.0, z=0.0)
-            end = Point(x=vel[0, 0], y=vel[0, 1], z=0.0)
-            marker.points = [start, end]
-            marker.scale.x = 0.05
-            marker.scale.y = 0.1
-            marker.scale.z = 0.1
-            marker.color.r = 1.0
-            marker.color.g = 0.0
-            marker.color.b = 0.0
-            marker.color.a = 1.0
-            marker_array.markers.append(marker)
-
-        self.marker_pub.publish(marker_array)
 
 
 def main(args=None):
+    """
+    Main function to initialize the ROS wrapper for one robot
+    """
+
     rclpy.init(args=args)
     node = BoidROSWrapper()
     rclpy.spin(node)
