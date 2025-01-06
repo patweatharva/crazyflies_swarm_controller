@@ -2,17 +2,33 @@
 
 PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
 
-    RCLCPP_INFO(this->get_logger(), "Waiting for all required parameters...");
 
+    // Wait for Gazebo to be ready
+    while (rclcpp::ok()) {
+        RCLCPP_INFO(this->get_logger(), "Waiting for Gazebo simulation to start...");
+        try {
+            // Try to get simulation time - this will throw if Gazebo isn't ready
+            auto clock = this->get_clock();
+            if (clock->get_clock_type() == RCL_ROS_TIME) {
+                RCLCPP_INFO(this->get_logger(), "Gazebo simulation detected, proceeding with initialization");
+                break;
+            }
+        } catch (const rclcpp::exceptions::RCLError &) {
+            rclcpp::sleep_for(std::chrono::seconds(1));
+            continue;
+        }
+        rclcpp::sleep_for(std::chrono::seconds(1));
+    }
+
+    RCLCPP_INFO(this->get_logger(), "Waiting for all required parameters...");
     // Declare and get parameters
-    this->declare_parameter<int>("num_of_robots", 0);
+    this->declare_parameter<int>("num_of_robots", 1);
     this->declare_parameter<double>("view_radius", 0.0);
     this->declare_parameter<double>("view_fov_alpha", 0.0);
     this->declare_parameter<double>("view_fov_azimuth", 0.0);
     this->declare_parameter<double>("obstacle_threshold", 50.0);
     this->declare_parameter<int>("num_rays", 36);
     this->declare_parameter<int>("robot_config", 1);
-
     this->get_parameter("num_of_robots", number_of_robots);
     this->get_parameter("view_radius", perceptive_radius);
     this->get_parameter("view_fov_alpha", fov_alpha);
@@ -21,11 +37,76 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
     this->get_parameter("num_rays", num_rays);
     this->get_parameter("robot_config", dilation_radius);
 
+
+    std::vector<double> flattened_vector(number_of_robots * number_of_robots, 1.0);
+    for (int i = 0; i < number_of_robots; i++) {
+        flattened_vector[i * number_of_robots + i] = 0.0;
+    }
+    
+    this->declare_parameter("adjMatrix", flattened_vector);
+    flattened_vector = this->get_parameter("adjMatrix").as_double_array();
+
+    for (size_t i = 0; i < flattened_vector.size(); i++) {
+        RCLCPP_INFO(this->get_logger(), "Flattened vector element %zu: %f", i, flattened_vector[i]);
+    };
+    
+    // Verify the size matches expected dimensions
+    if (flattened_vector.size() != number_of_robots * number_of_robots) {
+        RCLCPP_ERROR(this->get_logger(), "Adjacency matrix size mismatch! Expected %d elements, got %ld", 
+            number_of_robots * number_of_robots, flattened_vector.size());
+        throw std::runtime_error("Adjacency matrix size mismatch");
+    }
+    this->update_adjMatrix(flattened_vector);
+
+    this->declare_parameter<std::string>("formation_name", "square");
+    if (this->get_parameter("formation_name", formation_name)) {
+        if ((formation_name == "square") || (formation_name == "hexagon") || (formation_name == "pentagon") || (formation_name == "triangle") ||(formation_name == "star")) {
+            this->declare_parameter<double>("side_length", 1.0);
+            this->get_parameter("side_length", side_length);
+        }else if((formation_name == "line")|| (formation_name == "grid")) {
+            this->declare_parameter<double>("spacing", 1.0);
+            this->get_parameter("spacing", spacing);
+        }else if(formation_name == "circle") {
+            this->declare_parameter<double>("radius", 1.0);
+            this->get_parameter("radius", radius);
+        }
+    };
+
     RCLCPP_INFO(this->get_logger(), "All parameters are successfully loaded:");
     RCLCPP_INFO(this->get_logger(), "  num_of_robots: %d", number_of_robots);
     RCLCPP_INFO(this->get_logger(), "  view_radius: %f", perceptive_radius);
     RCLCPP_INFO(this->get_logger(), "  view_fov_alpha: %f", fov_alpha);
     RCLCPP_INFO(this->get_logger(), "  view_fov_azimuth: %f", fov_azimuth);
+    RCLCPP_INFO(this->get_logger(), "  obstacle_threshold: %f", obstacle_threshold);
+    RCLCPP_INFO(this->get_logger(), "  num_rays: %d", num_rays);
+    RCLCPP_INFO(this->get_logger(), "  robot_config: %d", dilation_radius);
+    RCLCPP_INFO(this->get_logger(), "  formation_name: %s", formation_name.c_str());
+    RCLCPP_INFO(this->get_logger(), "  side_length: %f", side_length);
+    RCLCPP_INFO(this->get_logger(), "  spacing: %f", spacing);
+    RCLCPP_INFO(this->get_logger(), "  radius: %f", radius);
+    
+    // Print given flattened matrix once
+    std::string flattened_matrix_str = "  Flattened Matrix:\n";
+    for (int i = 0; i < number_of_robots; i++) {
+        flattened_matrix_str += "    ";  // Add indentation for better readability
+        for (int j = 0; j < number_of_robots; j++) {
+            flattened_matrix_str += std::to_string(flattened_vector[i * number_of_robots + j]) + " ";
+        }
+        flattened_matrix_str += "\n";
+    }
+    RCLCPP_INFO(this->get_logger(), "%s", flattened_matrix_str.c_str());
+
+
+    // Print given flattened matrix once
+    std::string matrix_str = "  adjMatrix:\n";
+    for (const auto& row : adjMatrix) {
+        matrix_str += "    ";  // Add indentation for better readability
+        for (double val : row) {
+            matrix_str += std::to_string(val) + " ";
+        }
+        matrix_str += "\n";
+    }
+    RCLCPP_INFO(this->get_logger(), "%s", matrix_str.c_str());
 
     // Boundaries
     lower_bound_1 = fov_azimuth - (fov_alpha / 2.0);
@@ -58,6 +139,17 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
     odom_data.resize(number_of_robots);
 
     RCLCPP_INFO(this->get_logger(), "Perceptive Field Node Initialized");
+}
+
+void PerceptiveFieldNode::update_adjMatrix(std::vector<double>& new_adjMatrix_Flattened) {
+    this->adjMatrix.clear();
+    for (int i = 0; i < this->number_of_robots; i++) {
+        std::vector<double> row;
+        for (int j = 0; j < this->number_of_robots; j++) {
+            row.push_back(new_adjMatrix_Flattened[i * (this->number_of_robots) + j]);
+        }
+        this->adjMatrix.push_back(row);
+    }
 }
 
 void PerceptiveFieldNode::occupancyGridCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg) {
@@ -154,7 +246,7 @@ void PerceptiveFieldNode::timerCallback() {
         return;
     }
 
-
+    std::vector<double> new_adjMatrix_Flattened(number_of_robots * number_of_robots, 0.0);
     for (int i = 0; i < number_of_robots; ++i) {
         const auto& current_odom = odom_data[i];
         crazyflies_swarm_controller::msg::PerceptiveField pf_msg;
@@ -173,28 +265,37 @@ void PerceptiveFieldNode::timerCallback() {
         std::vector<nav_msgs::msg::Odometry> neighbors;
         neighbors.push_back(odom_data[i]);
         for (int j = 0; j < number_of_robots; ++j) {
-            if (i == j) continue;
+            if ((i == j) || !(adjMatrix[j][i] > 0)) {
+                // RCLCPP_INFO(this->get_logger(), "Skipping robot %d because it is not a neighbor", j);
+                continue;
+            }
 
             const auto& other_odom = odom_data[j];
+            /*
             double dx = other_odom.pose.pose.position.x - current_position.x;
             double dy = other_odom.pose.pose.position.y - current_position.y;
             double distance_squared = dx * dx + dy * dy;
 
             // Check if the obstacle is within the perceptive radius
             if (distance_squared <= (perceptive_radius * perceptive_radius)) {
-                // // Transform coordinates to local frame based on current yaw
-                // double dx_local = dx * std::cos(-yaw) - dy * std::sin(-yaw);
-                // double dy_local = dx * std::sin(-yaw) + dy * std::cos(-yaw);
+                // Transform coordinates to local frame based on current yaw
+                double dx_local = dx * std::cos(-yaw) - dy * std::sin(-yaw);
+                double dy_local = dx * std::sin(-yaw) + dy * std::cos(-yaw);
 
-                // // Determine if the obstacle is within the FOV
-                // double d_fov = std::atan2(dy_local, dx_local);
+                // Determine if the obstacle is within the FOV
+                double d_fov = std::atan2(dy_local, dx_local);
 
-                // if (((d_fov >= lower_bound_1 && d_fov <= upper_bound_1) ||
-                //     (d_fov >= lower_bound_2 && d_fov <= upper_bound_2)) &&
-                //     hasLineOfSight(current_position, other_odom.pose.pose.position)) {
-                  neighbors.push_back(other_odom);
-                // }
+                if (((d_fov >= lower_bound_1 && d_fov <= upper_bound_1) ||
+                    (d_fov >= lower_bound_2 && d_fov <= upper_bound_2)) &&
+                    hasLineOfSight(current_position, other_odom.pose.pose.position)) {
+                     neighbors.push_back(other_odom);
+                     new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
+                }
             }
+            */
+            neighbors.push_back(other_odom);
+            // RCLCPP_ERROR(this->get_logger(), "Robot %d is sending information to robot %d", j, i);
+            new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
         }
 
         // Process obstacles from the map within perceptive radius using ray casting
@@ -265,10 +366,13 @@ void PerceptiveFieldNode::timerCallback() {
         // Assign neighbors and obstacles to perceptive field message
         pf_msg.neighbours = neighbors;
         pf_msg.obstacles = obstacles;
+        pf_msg.formation_pose = geometry_msgs::msg::Pose();
 
         // Publish perceptive field message
         pf_pubs[i]->publish(pf_msg);
     }
+    // Uncomment to update the adjacency matrix based on the perceptive field
+    // update_adjMatrix(new_adjMatrix_Flattened);
 }
 
 int main(int argc, char** argv) {
