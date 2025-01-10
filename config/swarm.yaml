@@ -27,14 +27,14 @@ perceptive_field_node:
     # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4, 4->1
     # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
     formation_name: "square"
-    # name: "line"
-    # name: "circle"
-    # name: "hexagon"
-    # name: "triangle"
-    # name: "star"
-    # name: "grid"
-    side_length: 1.0
-    # spacing: 1.0
-    # radius: 1.0
+    # formation_name: "line"
+    # formation_name: "circle"
+    # formation_name: "hexagon"
+    # formation_name: "triangle"
+    # formation_name: "star"
+    # formation_name: "grid"
+    side_length: 1.0 # For square, hexagon, triangle, star, grid (polygons)
+    spacing: 1.0 # For line, grid
+    radius: 1.0 # For circle
 
 
