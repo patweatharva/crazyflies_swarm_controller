@@ -25,6 +25,9 @@ private:
     double obstacle_threshold;
     int dilation_radius;
 
+    std::string mode;
+    bool dynamic_adjMatrix;
+    bool change_adjMatrix_with_pf;
     std::vector<std::vector<double>> adjMatrix;
     std::string formation_name;
     double side_length;
@@ -61,6 +64,8 @@ private:
 
     // Update the adjacency matrix
     void update_adjMatrix(std::vector<double>& new_adjMatrix_Flattened);
+
+    geometry_msgs::msg::Pose get_formation_pose(int robot_id);
 };
 
 #endif // PERCEPTIVE_FIELD_NODE_H
