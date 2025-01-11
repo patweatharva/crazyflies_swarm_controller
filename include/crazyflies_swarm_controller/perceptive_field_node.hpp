@@ -8,6 +8,9 @@
 #include <geometry_msgs/msg/pose.hpp>
 #include <geometry_msgs/msg/point.hpp>
 #include <tf2/LinearMath/Quaternion.h>
+#include "visualization_msgs/msg/marker.hpp"
+#include "visualization_msgs/msg/marker_array.hpp"
+
 #include <vector>
 #include <string>
 
@@ -49,8 +52,12 @@ private:
     // Publisher for perceptive fields
     std::vector<rclcpp::Publisher<crazyflies_swarm_controller::msg::PerceptiveField>::SharedPtr> pf_pubs;
 
+    // Publisher for visualizations
+    rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub;
+
     // Timer for processing
     rclcpp::TimerBase::SharedPtr timer;
+    rclcpp::TimerBase::SharedPtr timer_viz;
 
     // Map data
     nav_msgs::msg::OccupancyGrid map;
@@ -59,7 +66,7 @@ private:
     void occupancyGridCallback(const nav_msgs::msg::OccupancyGrid::SharedPtr msg);
     void odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg, int robot_id);
     void timerCallback();
-
+    void publish_visualizations();
     // Helper function for line-of-sight check
     bool hasLineOfSight(const geometry_msgs::msg::Point& start, const geometry_msgs::msg::Point& end);
 
