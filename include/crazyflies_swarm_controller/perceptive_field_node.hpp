@@ -30,6 +30,7 @@ private:
     bool change_adjMatrix_with_pf;
     std::vector<std::vector<double>> adjMatrix;
     std::string formation_name;
+    std::vector<geometry_msgs::msg::Pose> formation_poses;
     double side_length;
     double spacing;
     double radius;

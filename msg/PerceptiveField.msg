@@ -4,4 +4,4 @@ nav_msgs/Odometry[] neighbours
 # Obstacles in the perceptive field in the boid frame
 geometry_msgs/Pose[] obstacles
 # Desired formation pose of the robot in the Tau frame
-geometry_msgs/Pose formation_pose
+geometry_msgs/Pose[] formation_pose

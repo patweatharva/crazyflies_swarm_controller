@@ -21,8 +21,8 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
     }
 
     RCLCPP_INFO(this->get_logger(), "Waiting for all required parameters...");
-    // Declare and get parameters
-    this->declare_parameter<int>("num_of_robots", 1);
+    // Declare and get parameters for swarm mode
+    this->declare_parameter<int>("num_of_robots", 4);
     this->declare_parameter<double>("view_radius", 0.0);
     this->declare_parameter<double>("view_fov_alpha", 0.0);
     this->declare_parameter<double>("view_fov_azimuth", 0.0);
@@ -42,12 +42,12 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
 
 
     if (mode == "swarm") {
-        RCLCPP_INFO(this->get_logger(), "Swarm mode selected");
+        RCLCPP_INFO(this->get_logger(), "Swarm mode selected!");
     } else if (mode == "consensus") {
-        RCLCPP_INFO(this->get_logger(), "Consensus mode selected");
+        RCLCPP_INFO(this->get_logger(), "Consensus mode selected!");
+
         // Assuming fully connected adjacency matrix by default
         std::vector<double> flattened_vector(number_of_robots * number_of_robots, 1.0);
-
         // Initialize adjacency matrix with self-loops excluded
         for (int i = 0; i < number_of_robots; i++) {
             flattened_vector[i * number_of_robots + i] = 0.0;
@@ -153,6 +153,10 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
         // Publisher for perceptive field of each robot
         std::string pub_topic = "/cf_" + std::to_string(i) + "/pf";
         pf_pubs.push_back(this->create_publisher<crazyflies_swarm_controller::msg::PerceptiveField>(pub_topic, 10));
+
+        if (mode == "consensus"){
+            formation_poses.push_back(get_formation_pose(i-1));
+        }
     }
 
     // Timer to process data periodically
@@ -345,6 +349,12 @@ void PerceptiveFieldNode::timerCallback() {
         // Collect neighbors within perceptive radius
         std::vector<nav_msgs::msg::Odometry> neighbors;
         neighbors.push_back(odom_data[i]);
+
+        // Adding formation pose of the current robot to the message
+        if (mode == "consensus"){
+            pf_msg.formation_pose.push_back(formation_poses[i]);
+        }
+
         for (int j = 0; j < number_of_robots; ++j) {
             if (i == j) {
                 continue;
@@ -373,6 +383,7 @@ void PerceptiveFieldNode::timerCallback() {
                                 hasLineOfSight(current_position, other_odom.pose.pose.position)) {
                                     new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
                                     neighbors.push_back(other_odom);
+                                    pf_msg.formation_pose.push_back(formation_poses[j]);
                             }else{
                                 continue;
                             }
@@ -381,6 +392,7 @@ void PerceptiveFieldNode::timerCallback() {
                         }
                     }else{
                         neighbors.push_back(other_odom);
+                        pf_msg.formation_pose.push_back(formation_poses[j]);
                     }
                 }
             }else{
@@ -404,7 +416,11 @@ void PerceptiveFieldNode::timerCallback() {
                 }
             }
         }
+        
         // RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %zu", i, neighbors.size());
+        // RCLCPP_INFO(this->get_logger(), "Formation poses for robot %d: %zu", i, pf_msg.formation_pose.size());
+        // RCLCPP_INFO(this->get_logger(), "Formation pose for robot %d: %f, %f", i, formation_poses[i].position.x, formation_poses[i].position.y);
+
         if (mode == "consensus") {
             if (dynamic_adjMatrix && change_adjMatrix_with_pf) {
                 update_adjMatrix(new_adjMatrix_Flattened);
@@ -477,9 +493,6 @@ void PerceptiveFieldNode::timerCallback() {
         // Assign neighbors and obstacles to perceptive field message
         pf_msg.neighbours = neighbors;
         pf_msg.obstacles = obstacles;
-        if (mode == "consensus"){
-            pf_msg.formation_pose = get_formation_pose(i);
-        }
         // Publish perceptive field message
         pf_pubs[i]->publish(pf_msg);
     }
