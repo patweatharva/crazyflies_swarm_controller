@@ -19,6 +19,8 @@ class Boid:
         self.neighbours = None
         self.obstacles = None
         self.goal = None
+        self.des_neighbours_offsets = None
+        self.des_offset = None
         self.tolerance = 0.2  # Tolerance threshold to reach goal
         self.crowd_radius = 0.5
         self.max_speed = kwargs["max_speed"]
@@ -31,6 +33,8 @@ class Boid:
         self.goal_weight = 0.3
         self.obstacle_weight = 0.5
         self.obstacles_pf_weight = 0.2
+
+        self.mode = kwargs.get('mode', 'swarm') # swarm, rendezvous, or formation_control
 
     def get_pos(self):
         """
@@ -95,6 +99,24 @@ class Boid:
         """
         self.obstacles = obstacle_positions
 
+    def set_desired_offset(self, des_offset: np.ndarray):
+        """
+        Set the desired offset of the boid.
+
+        Args:
+        neighbours: np.ndarray
+        """
+        self.des_offset = des_offset
+    
+    def set_neighbours_offsets(self, offsets: np.ndarray):
+        """
+        Set the offsets of neighbours of the boid.
+
+        Args:
+        neighbours: np.ndarray
+        """
+        self.des_neighbours_offsets = offsets
+
     def set_goal(self, goal: np.ndarray):
         """
         Set the goal of the boid
@@ -148,7 +170,27 @@ class Boid:
 
     def compute_velocity(self):
         """
-        Calculate the velocity of the boid. Combines all behavior velocities.
+        Calculate the velocity of the boid depending on the selected mode.
+
+        Returns:
+        total_vel: np.ndarray (1x2)
+        vels: dict
+        """
+
+        if self.mode == "swarm":
+            total_vel, vels = self.compute_swarm_velocity()
+
+        elif self.mode == "rendezvous":
+            total_vel, vels = self.compute_rendezvous_velocity()
+
+        elif self.mode == "formation_control":
+            total_vel, vels = self.compute_formation_velocity()
+
+        return total_vel, vels
+    
+    def compute_swarm_velocity(self):
+        """
+        Calculate the swarm velocity of the boid. Combines all behavior velocities.
 
         Returns:
         total_vel: np.ndarray (1x2)
@@ -180,6 +222,33 @@ class Boid:
             "avoid_obstacles": obstacle_pf + obstacle_s2a,
             "overall": total_vel,
         }
+
+        return total_vel, vels
+    
+    def compute_rendezvous_velocity(self):
+        """
+        Calculate the velocity of the boid for the rendezvous mode.
+
+        Returns:
+        total_vel: np.ndarray (1x2)
+        vels: dict
+        """
+
+        #!TODO: Needs to be completed
+        pass
+
+    def compute_formation_velocity(self):
+        """
+        Calculate the formation control velocity of the boid.
+
+        Returns:
+        total_vel: np.ndarray (1x2)
+        vels: dict
+        """
+
+        #!TODO: Test code.
+        total_vel = np.array([[0.1,0]])
+        vels = None
 
         return total_vel, vels
 

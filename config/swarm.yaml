@@ -1,17 +1,21 @@
 boid_params:
   ros__parameters:
-    separation_weight: 0.7
+    separation_weight: 0.3
     alignment_weight: 0.8
     cohesion_weight: 0.2
     move_to_point_weight: 0.4
     avoid_obstacles_weight: 0.5
     max_speed: 1.0
     obstacle_pf_weight: 0.0
+    min_distance: 1.0
+    perceptive_radius: 1.5
+    obstacle_pf_weight: 0.0
+    mode: "formation_control"
 
 perceptive_field_node:
   ros__parameters:
     num_of_robots: 4
-    view_radius: 3.0
+    view_radius: 4.0
     view_fov_alpha: 3.14
     view_fov_azimuth: 1.57
     obstacle_threshold: 50.0
@@ -22,10 +26,10 @@ perceptive_field_node:
     mode: "consensus" # Consensus mode
     dynamic_adjMatrix: false # Dynamic adjacency matrix (true) or fixed adjacency matrix (false) throughout the simulation lifetime
     change_adjMatrix_with_pf: false # Change adjacency matrix with Perceptive Field and fov (true) or not (false)
-    # adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
+    adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
     # adjMatrix: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # No connections
     # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4, 4->1
-    adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
+    # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
     formation_name: "square"
     # formation_name: "line"
     # formation_name: "circle"

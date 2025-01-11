@@ -4,6 +4,7 @@ from crazyflies_swarm_controller_python.boid import Boid
 import rclpy
 from rclpy.node import Node
 from rclpy.time import Time
+from rcl_interfaces.srv import GetParameters
 from geometry_msgs.msg import Twist, Point, PoseStamped
 from rclpy.qos import QoSProfile, QoSDurabilityPolicy, QoSHistoryPolicy
 from nav_msgs.msg import Odometry
@@ -59,8 +60,25 @@ class BoidROSWrapper(Node):
 
         initial_vel = np.array([[0, 0]])
 
+        # Get params from the global server
+        #! TODO: Use this service method to get all the params i.e. all weights, view radius, ...
+        self.mode = None
+        self.params_client = self.create_client(GetParameters,
+                                         '/boid_params/get_parameters')
+        
+        while not self.params_client.wait_for_service(timeout_sec=1.0):
+            self.get_logger().info('Service not available, waiting again...')
+        
+        request = GetParameters.Request()
+        request.names = ['mode']
+        
+        future = self.params_client.call_async(request)
+        # future.add_done_callback(self.callback_param_service)
+        rclpy.spin_until_future_complete(self, future)
+        self.callback_param_service(future)
+
         # Initialize Boid
-        self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, max_speed=self.max_speed)
+        self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, max_speed=self.max_speed, mode= self.mode)
 
         # Update params
         try:
@@ -122,6 +140,15 @@ class BoidROSWrapper(Node):
         except Exception as e:
             self.get_logger().error(f"Error reading YAML file: {e}")
             return {}, 5.0
+        
+    def callback_param_service(self, future):
+        try:
+            result = future.result()
+        except Exception as e:
+            self.get_logger().warn("service call failed %r" % (e,))
+        else:
+            self.mode = result.values[0].string_value
+            # self.get_logger().info("Got global param: %s" % (self.mode,))
 
 
     def publish_cmd_vel(self, vel: np.ndarray):
@@ -184,8 +211,18 @@ class BoidROSWrapper(Node):
 
     def pf_callback(self, msg):
         """
-        Callback of the perceptive field topic. It contains odom of the robot and its neighbours and obstacles.
-        This will be used as the main control loop.
+        Callback of the perceptive field topic. This is the main control loop.
+        
+        """
+        
+        if self.mode == "swarm":
+            self.run_swarm(msg)
+        elif self.mode == "formation_control" or self.mode == "rendezvous":
+            self.run_consensus(msg)
+
+    def run_swarm(self, msg):
+        """
+        Main control loop for the swarm behaviour.
         
         """
 
@@ -201,6 +238,37 @@ class BoidROSWrapper(Node):
         obstacles = np.array([[o.position.x, o.position.y] for o in msg.obstacles])
         self.robot.set_obstacles(obstacles)
 
+        total_vel, vels = self.robot.compute_velocity()
+        self.publish_cmd_vel(total_vel)
+
+        self.update_path(odom.pose.pose.position)
+        self.velocities = vels
+
+    def run_consensus(self, msg):
+        """
+        Main control loop for consensus mode.
+        
+        """
+        
+        odom = msg.neighbours[0]
+        self.odom_callback(odom)
+
+        neighbours = np.array([
+            [n.pose.pose.position.x, n.pose.pose.position.y, n.twist.twist.linear.x, n.twist.twist.linear.y]
+            for n in msg.neighbours[1:]
+        ])
+        self.robot.set_neighbours(neighbours)
+
+        obstacles = np.array([[o.position.x, o.position.y] for o in msg.obstacles])
+        self.robot.set_obstacles(obstacles)
+
+        des_offset = np.array([[msg.formation_pose[0].position.x, msg.formation_pose[0].position.y]])
+        self.robot.set_desired_offset(des_offset)
+
+        offsets = np.array([[f.position.x, f.position.y] for f in msg.formation_pose[1:]])
+        self.robot.set_neighbours_offsets(offsets)
+
+        # self.get_logger().info("Got global param: %s" % (self.robot.mode,))
         total_vel, vels = self.robot.compute_velocity()
         self.publish_cmd_vel(total_vel)
 
