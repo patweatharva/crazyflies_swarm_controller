@@ -25,6 +25,16 @@ private:
     double obstacle_threshold;
     int dilation_radius;
 
+    std::string mode;
+    bool dynamic_adjMatrix;
+    bool change_adjMatrix_with_pf;
+    std::vector<std::vector<double>> adjMatrix;
+    std::string formation_name;
+    std::vector<geometry_msgs::msg::Pose> formation_poses;
+    double side_length;
+    double spacing;
+    double radius;
+
     // Boundaries of the FOV
     double lower_bound_1;
     double upper_bound_1;
@@ -52,6 +62,11 @@ private:
 
     // Helper function for line-of-sight check
     bool hasLineOfSight(const geometry_msgs::msg::Point& start, const geometry_msgs::msg::Point& end);
+
+    // Update the adjacency matrix
+    void update_adjMatrix(std::vector<double>& new_adjMatrix_Flattened);
+
+    geometry_msgs::msg::Pose get_formation_pose(int robot_id);
 };
 
 #endif // PERCEPTIVE_FIELD_NODE_H
