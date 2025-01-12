@@ -40,21 +40,21 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
     this->declare_parameter<std::string>("mode", "swarm");
     this->get_parameter("mode", mode);
 
+    // Assuming fully connected adjacency matrix by default
+    std::vector<double> flattened_vector(number_of_robots * number_of_robots, 1.0);
+    // Initialize adjacency matrix with self-loops excluded
+    for (int i = 0; i < number_of_robots; i++) {
+        flattened_vector[i * number_of_robots + i] = 0.0;
+    }
+    this->declare_parameter("adjMatrix", flattened_vector);
 
     if (mode == "swarm") {
         RCLCPP_INFO(this->get_logger(), "Swarm mode selected!");
+        this->update_adjMatrix(flattened_vector);
     } else if (mode == "consensus") {
         RCLCPP_INFO(this->get_logger(), "Consensus mode selected!");
 
-        // Assuming fully connected adjacency matrix by default
-        std::vector<double> flattened_vector(number_of_robots * number_of_robots, 1.0);
-        // Initialize adjacency matrix with self-loops excluded
-        for (int i = 0; i < number_of_robots; i++) {
-            flattened_vector[i * number_of_robots + i] = 0.0;
-        }
-
-        // Declare and retrieve the adjacency matrix parameter
-        this->declare_parameter("adjMatrix", flattened_vector);
+        // Retrieve the adjacency matrix parameter
         try {
             flattened_vector = this->get_parameter("adjMatrix").as_double_array();
         } catch (const std::exception &e) {
@@ -337,6 +337,8 @@ void PerceptiveFieldNode::timerCallback() {
         if (dynamic_adjMatrix && change_adjMatrix_with_pf) {
             new_adjMatrix_Flattened.resize(number_of_robots * number_of_robots, 0.0);
         }
+    }else{
+        new_adjMatrix_Flattened.resize(number_of_robots * number_of_robots, 0.0);
     }
 
     for (int i = 0; i < number_of_robots; ++i) {
@@ -417,6 +419,7 @@ void PerceptiveFieldNode::timerCallback() {
                         hasLineOfSight(current_position, other_odom.pose.pose.position)) {
                             // RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %d", i, j);
                             neighbors.push_back(other_odom);
+                            new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
                     }else{
                         continue;
                     }
@@ -432,6 +435,8 @@ void PerceptiveFieldNode::timerCallback() {
             if (dynamic_adjMatrix && change_adjMatrix_with_pf) {
                 update_adjMatrix(new_adjMatrix_Flattened);
             }
+        }else{
+            update_adjMatrix(new_adjMatrix_Flattened);
         }
         
         // Process obstacles from the map within perceptive radius using ray casting
@@ -513,9 +518,9 @@ void PerceptiveFieldNode::publish_visualizations() {
 
     // Iterate through adjacency matrix to create arrows for each connection
     for (int i = 0; i < number_of_robots; i++) {
-        for (int j = 0; j < number_of_robots; j++) {
+        for (int j = i; j < number_of_robots; j++) {
             // Skip if no connection exists
-            if (adjMatrix[i][j] <= 0) {
+            if (adjMatrix[i][j] <= 0 && adjMatrix[j][i] <= 0) {
                 continue;
             }
 
@@ -525,29 +530,47 @@ void PerceptiveFieldNode::publish_visualizations() {
             arrow.header.stamp = this->get_clock()->now();
             arrow.ns = "communication_topology";
             arrow.id = marker_id++;
-            arrow.type = visualization_msgs::msg::Marker::ARROW;
-            arrow.action = visualization_msgs::msg::Marker::ADD;
 
-            // Set arrow start point (from robot i)
-            arrow.points.push_back(odom_data[i].pose.pose.position);
+            if (adjMatrix[i][j] > 0 && adjMatrix[j][i] > 0) {
+                // Bidirectional connection: Blue line without arrowhead
+                arrow.type = visualization_msgs::msg::Marker::LINE_STRIP;
+                arrow.scale.x = 0.05;  // Line width
+                arrow.color.r = 0.0;
+                arrow.color.g = 0.0;
+                arrow.color.b = 1.0;  // Blue
+                arrow.color.a = 1.0;  // Fully opaque
+            } else {
+                // Unidirectional connection: Red arrow
+                arrow.type = visualization_msgs::msg::Marker::ARROW;
+                arrow.scale.x = 0.05;  // Shaft diameter
+                arrow.scale.y = 0.1;   // Head diameter
+                arrow.scale.z = 0.1;   // Head length
+                arrow.color.r = 1.0;  // Red
+                arrow.color.g = 0.0;
+                arrow.color.b = 0.0;
+                arrow.color.a = 1.0;  // Fully opaque
+            }
 
-            // Set arrow end point (to robot j)
-            arrow.points.push_back(odom_data[j].pose.pose.position);
+            // Set arrow start and end points
+            geometry_msgs::msg::Point start_point;
+            geometry_msgs::msg::Point end_point;
 
-            // Set arrow appearance
-            arrow.scale.x = 0.05;  // Shaft diameter
-            arrow.scale.y = 0.1;   // Head diameter
-            arrow.scale.z = 0.1;   // Head length
+            start_point = odom_data[i].pose.pose.position;
+            end_point = odom_data[j].pose.pose.position;
 
-            // Set color (blue with transparency)
-            arrow.color.r = 0.0;
-            arrow.color.g = 0.0;
-            arrow.color.b = 1.0;
-            arrow.color.a = 0.6;
+            if ((adjMatrix[i][j] > 0 && adjMatrix[j][i] > 0) || (adjMatrix[i][j] > 0)) {
+                arrow.points.push_back(start_point);
+                arrow.points.push_back(end_point);
+            }
+            else {
+                arrow.points.push_back(end_point);
+                arrow.points.push_back(start_point);
+            }
 
             marker_array.markers.push_back(arrow);
         }
     }
+
     // Publish marker array
     marker_pub->publish(marker_array);
 }
