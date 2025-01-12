@@ -35,6 +35,7 @@ class Boid:
         self.obstacles_pf_weight = 0.2
 
         self.mode = kwargs.get('mode', 'swarm') # swarm, rendezvous, or formation_control
+        self.is_stubborn = kwargs.get('is_stubborn', False) # swarm, rendezvous, or formation_control
 
     def get_pos(self):
         """
@@ -246,11 +247,32 @@ class Boid:
         vels: dict
         """
 
-        #!TODO: Test code.
-        total_vel = np.array([[0.1,0]])
+        if self.is_stubborn:
+            com = self.goal_weight * self._cmd_vel_goal()
+        else:
+            com = self.goal_weight * self._cmd_vel_consensus()
+
+        separation = self.separation_weight * self._cmd_vel_separation()
+
+        total_vel = com + separation
+        # Limit the magnitude of total_vel to self.max_speed
+        magnitude = np.linalg.norm(total_vel)
+
+        if magnitude > self.max_speed:
+            total_vel = (total_vel / magnitude) * self.max_speed
+
         vels = None
 
         return total_vel, vels
+    
+    def _cmd_vel_consensus(self):
+
+        consensus_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
+        if self.neighbours is not None and len(self.neighbours) > 0:
+            vels = (self.neighbours[:,:2] - self.pos) - (self.des_neighbours_offsets - self.des_offset)
+            # print(f"Sizeeeeeeeeee is {vels.shape}")
+            consensus_velocity = np.sum(vels, axis=0, keepdims=True)
+        return consensus_velocity
 
 
     def _cmd_vel_separation(self):

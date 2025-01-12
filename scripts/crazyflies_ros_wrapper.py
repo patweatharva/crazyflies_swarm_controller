@@ -77,8 +77,13 @@ class BoidROSWrapper(Node):
         rclpy.spin_until_future_complete(self, future)
         self.callback_param_service(future)
 
+        # Declare and retrieve the 'is_stubborn' parameter
+        self.declare_parameter('is_stubborn', False)  # Default to False if not set
+        self.is_stubborn = self.get_parameter('is_stubborn').get_parameter_value().bool_value
+
         # Initialize Boid
-        self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, max_speed=self.max_speed, mode= self.mode)
+        self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, 
+                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn)
 
         # Update params
         try:
