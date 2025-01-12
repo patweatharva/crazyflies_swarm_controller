@@ -513,9 +513,9 @@ void PerceptiveFieldNode::publish_visualizations() {
 
     // Iterate through adjacency matrix to create arrows for each connection
     for (int i = 0; i < number_of_robots; i++) {
-        for (int j = 0; j < number_of_robots; j++) {
+        for (int j = i; j < number_of_robots; j++) {
             // Skip if no connection exists
-            if (adjMatrix[i][j] <= 0) {
+            if (adjMatrix[i][j] <= 0 && adjMatrix[j][i] <= 0) {
                 continue;
             }
 
@@ -525,55 +525,47 @@ void PerceptiveFieldNode::publish_visualizations() {
             arrow.header.stamp = this->get_clock()->now();
             arrow.ns = "communication_topology";
             arrow.id = marker_id++;
-            arrow.type = visualization_msgs::msg::Marker::ARROW;
-            arrow.action = visualization_msgs::msg::Marker::ADD;
 
-            // Set arrow start point (from robot i)
-            arrow.points.push_back(odom_data[i].pose.pose.position);
-
-            // Set arrow end point (to robot j)
-            arrow.points.push_back(odom_data[j].pose.pose.position);
-
-            // Set arrow appearance
-            arrow.scale.x = 0.05;  // Shaft diameter
-            arrow.scale.y = 0.1;   // Head diameter
-            arrow.scale.z = 0.1;   // Head length
-
-            // Check if bidirectional connection exists
-            bool is_bidirectional = (adjMatrix[i][j] > 0 && adjMatrix[j][i] > 0);
-
-            if (is_bidirectional) {
-                // Red color for bidirectional connections
-                arrow.color.r = 1.0;
+            if (adjMatrix[i][j] > 0 && adjMatrix[j][i] > 0) {
+                // Bidirectional connection: Blue line without arrowhead
+                arrow.type = visualization_msgs::msg::Marker::LINE_STRIP;
+                arrow.scale.x = 0.05;  // Line width
+                arrow.color.r = 0.0;
+                arrow.color.g = 0.0;
+                arrow.color.b = 1.0;  // Blue
+                arrow.color.a = 1.0;  // Fully opaque
+            } else {
+                // Unidirectional connection: Red arrow
+                arrow.type = visualization_msgs::msg::Marker::ARROW;
+                arrow.scale.x = 0.05;  // Shaft diameter
+                arrow.scale.y = 0.1;   // Head diameter
+                arrow.scale.z = 0.1;   // Head length
+                arrow.color.r = 1.0;  // Red
                 arrow.color.g = 0.0;
                 arrow.color.b = 0.0;
-            } else {
-                // Different colors for unidirectional connections based on source robot
-                switch(i) {
-                    case 0:
-                        arrow.color.r = 0.0; arrow.color.g = 1.0; arrow.color.b = 0.0; // Green
-                        break;
-                    case 1:
-                        arrow.color.r = 0.0; arrow.color.g = 0.0; arrow.color.b = 1.0; // Blue
-                        break;
-                    case 2:
-                        arrow.color.r = 1.0; arrow.color.g = 1.0; arrow.color.b = 0.0; // Yellow
-                        break;
-                    case 3:
-                        arrow.color.r = 1.0; arrow.color.g = 0.0; arrow.color.b = 1.0; // Magenta
-                        break;
-                    default:
-                        // For any additional robots, create a unique color based on id
-                        arrow.color.r = (i * 0.3) - floor(i * 0.3);
-                        arrow.color.g = (i * 0.5) - floor(i * 0.5);
-                        arrow.color.b = (i * 0.7) - floor(i * 0.7);
-                }
+                arrow.color.a = 1.0;  // Fully opaque
             }
-            arrow.color.a = 0.6;  // Set transparency
+
+            // Set arrow start and end points
+            geometry_msgs::msg::Point start_point;
+            geometry_msgs::msg::Point end_point;
+
+            start_point = odom_data[i].pose.pose.position;
+            end_point = odom_data[j].pose.pose.position;
+
+            if ((adjMatrix[i][j] > 0 && adjMatrix[j][i] > 0) || (adjMatrix[i][j] > 0)) {
+                arrow.points.push_back(start_point);
+                arrow.points.push_back(end_point);
+            }
+            else {
+                arrow.points.push_back(end_point);
+                arrow.points.push_back(start_point);
+            }
 
             marker_array.markers.push_back(arrow);
         }
     }
+
     // Publish marker array
     marker_pub->publish(marker_array);
 }

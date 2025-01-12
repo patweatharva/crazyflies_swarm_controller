@@ -47,3 +47,6 @@ If you want to perform consensus-based formation control, use the following comm
 ros2 launch crazyflies_swarm_controller formation_control_launch.py 
 ```
 
+## Visualization
+
+The communication topology can be visualized in RViz as a marker. Blue edges represent bi-directional communication, where nodes \( i \) and \( j \) both send and receive information. A red edge, depicted as an arrow from node \( i \) to node \( j \), indicates that node \( i \) sends information to node \( j \) without receiving in return.
