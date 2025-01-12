@@ -40,21 +40,21 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
     this->declare_parameter<std::string>("mode", "swarm");
     this->get_parameter("mode", mode);
 
+    // Assuming fully connected adjacency matrix by default
+    std::vector<double> flattened_vector(number_of_robots * number_of_robots, 1.0);
+    // Initialize adjacency matrix with self-loops excluded
+    for (int i = 0; i < number_of_robots; i++) {
+        flattened_vector[i * number_of_robots + i] = 0.0;
+    }
+    this->declare_parameter("adjMatrix", flattened_vector);
 
     if (mode == "swarm") {
         RCLCPP_INFO(this->get_logger(), "Swarm mode selected!");
+        this->update_adjMatrix(flattened_vector);
     } else if (mode == "consensus") {
         RCLCPP_INFO(this->get_logger(), "Consensus mode selected!");
 
-        // Assuming fully connected adjacency matrix by default
-        std::vector<double> flattened_vector(number_of_robots * number_of_robots, 1.0);
-        // Initialize adjacency matrix with self-loops excluded
-        for (int i = 0; i < number_of_robots; i++) {
-            flattened_vector[i * number_of_robots + i] = 0.0;
-        }
-
-        // Declare and retrieve the adjacency matrix parameter
-        this->declare_parameter("adjMatrix", flattened_vector);
+        // Retrieve the adjacency matrix parameter
         try {
             flattened_vector = this->get_parameter("adjMatrix").as_double_array();
         } catch (const std::exception &e) {
@@ -337,6 +337,8 @@ void PerceptiveFieldNode::timerCallback() {
         if (dynamic_adjMatrix && change_adjMatrix_with_pf) {
             new_adjMatrix_Flattened.resize(number_of_robots * number_of_robots, 0.0);
         }
+    }else{
+        new_adjMatrix_Flattened.resize(number_of_robots * number_of_robots, 0.0);
     }
 
     for (int i = 0; i < number_of_robots; ++i) {
@@ -417,6 +419,7 @@ void PerceptiveFieldNode::timerCallback() {
                         hasLineOfSight(current_position, other_odom.pose.pose.position)) {
                             // RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %d", i, j);
                             neighbors.push_back(other_odom);
+                            new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
                     }else{
                         continue;
                     }
@@ -432,6 +435,8 @@ void PerceptiveFieldNode::timerCallback() {
             if (dynamic_adjMatrix && change_adjMatrix_with_pf) {
                 update_adjMatrix(new_adjMatrix_Flattened);
             }
+        }else{
+            update_adjMatrix(new_adjMatrix_Flattened);
         }
         
         // Process obstacles from the map within perceptive radius using ray casting
