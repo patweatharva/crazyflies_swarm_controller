@@ -539,11 +539,37 @@ void PerceptiveFieldNode::publish_visualizations() {
             arrow.scale.y = 0.1;   // Head diameter
             arrow.scale.z = 0.1;   // Head length
 
-            // Set color (blue with transparency)
-            arrow.color.r = 0.0;
-            arrow.color.g = 0.0;
-            arrow.color.b = 1.0;
-            arrow.color.a = 0.6;
+            // Check if bidirectional connection exists
+            bool is_bidirectional = (adjMatrix[i][j] > 0 && adjMatrix[j][i] > 0);
+
+            if (is_bidirectional) {
+                // Red color for bidirectional connections
+                arrow.color.r = 1.0;
+                arrow.color.g = 0.0;
+                arrow.color.b = 0.0;
+            } else {
+                // Different colors for unidirectional connections based on source robot
+                switch(i) {
+                    case 0:
+                        arrow.color.r = 0.0; arrow.color.g = 1.0; arrow.color.b = 0.0; // Green
+                        break;
+                    case 1:
+                        arrow.color.r = 0.0; arrow.color.g = 0.0; arrow.color.b = 1.0; // Blue
+                        break;
+                    case 2:
+                        arrow.color.r = 1.0; arrow.color.g = 1.0; arrow.color.b = 0.0; // Yellow
+                        break;
+                    case 3:
+                        arrow.color.r = 1.0; arrow.color.g = 0.0; arrow.color.b = 1.0; // Magenta
+                        break;
+                    default:
+                        // For any additional robots, create a unique color based on id
+                        arrow.color.r = (i * 0.3) - floor(i * 0.3);
+                        arrow.color.g = (i * 0.5) - floor(i * 0.5);
+                        arrow.color.b = (i * 0.7) - floor(i * 0.7);
+                }
+            }
+            arrow.color.a = 0.6;  // Set transparency
 
             marker_array.markers.push_back(arrow);
         }
