@@ -44,7 +44,7 @@ ament_export_dependencies(rosidl_default_runtime)
 
 # Create Cpp executable
 add_executable(perceptive_field_node src/perceptive_field_node.cpp)
-ament_target_dependencies(perceptive_field_node rclcpp nav_msgs geometry_msgs tf2)
+ament_target_dependencies(perceptive_field_node rclcpp nav_msgs geometry_msgs tf2 visualization_msgs)
 
 rosidl_get_typesupport_target(cpp_typesupport_target
   ${PROJECT_NAME} rosidl_typesupport_cpp)

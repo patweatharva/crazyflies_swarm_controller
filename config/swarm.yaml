@@ -1,18 +1,40 @@
 boid_params:
   ros__parameters:
-    separation_weight: 0.7
+    separation_weight: 0.3
     alignment_weight: 0.8
     cohesion_weight: 0.2
     move_to_point_weight: 0.4
     avoid_obstacles_weight: 0.5
     max_speed: 1.0
     obstacle_pf_weight: 0.0
+    min_distance: 1.0
+    perceptive_radius: 1.5
+    obstacle_pf_weight: 0.0
+    mode: "swarm"
+
 perceptive_field_node:
   ros__parameters:
     num_of_robots: 4
-    view_radius: 1.0
+    view_radius: 4.0
     view_fov_alpha: 3.14
     view_fov_azimuth: 1.57
     obstacle_threshold: 50.0
     num_rays: 36
     robot_config: 1
+    mode: "swarm" # Swarm mode (for simulating swarm behaviors)
+
+    dynamic_adjMatrix: false # Dynamic adjacency matrix (true) or fixed adjacency matrix (false) throughout the simulation lifetime
+    change_adjMatrix_with_pf: false # Change adjacency matrix with Perceptive Field and fov (true) or not (false)
+    adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
+    # formation_name: "square"
+    formation_name: "line"
+    # formation_name: "circle"
+    # formation_name: "hexagon"
+    # formation_name: "triangle"
+    # formation_name: "star"
+    # formation_name: "grid"
+    side_length: 1.0 # For square, hexagon, triangle, star (polygons)
+    spacing: 1.5 # For line, grid
+    radius: 1.0 # For circle
+
+
