@@ -159,9 +159,16 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
         }
     }
 
+    // Publisher for visualizations
+    marker_pub = this->create_publisher<visualization_msgs::msg::MarkerArray>("/communication_topology", 10);
+
     // Timer to process data periodically
     timer = this->create_wall_timer(
         std::chrono::milliseconds(10), std::bind(&PerceptiveFieldNode::timerCallback, this));
+
+    // Timer to process data periodically
+    timer_viz = this->create_wall_timer(
+        std::chrono::milliseconds(10), std::bind(&PerceptiveFieldNode::publish_visualizations, this));
 
     // Resize odometry data vector
     odom_data.resize(number_of_robots);
@@ -496,6 +503,53 @@ void PerceptiveFieldNode::timerCallback() {
         // Publish perceptive field message
         pf_pubs[i]->publish(pf_msg);
     }
+}
+
+void PerceptiveFieldNode::publish_visualizations() {
+    // Publish visualizations
+    // Create marker array for communication topology visualization
+    visualization_msgs::msg::MarkerArray marker_array;
+    int marker_id = 0;
+
+    // Iterate through adjacency matrix to create arrows for each connection
+    for (int i = 0; i < number_of_robots; i++) {
+        for (int j = 0; j < number_of_robots; j++) {
+            // Skip if no connection exists
+            if (adjMatrix[i][j] <= 0) {
+                continue;
+            }
+
+            // Create arrow marker
+            visualization_msgs::msg::Marker arrow;
+            arrow.header.frame_id = "world";
+            arrow.header.stamp = this->get_clock()->now();
+            arrow.ns = "communication_topology";
+            arrow.id = marker_id++;
+            arrow.type = visualization_msgs::msg::Marker::ARROW;
+            arrow.action = visualization_msgs::msg::Marker::ADD;
+
+            // Set arrow start point (from robot i)
+            arrow.points.push_back(odom_data[i].pose.pose.position);
+
+            // Set arrow end point (to robot j)
+            arrow.points.push_back(odom_data[j].pose.pose.position);
+
+            // Set arrow appearance
+            arrow.scale.x = 0.05;  // Shaft diameter
+            arrow.scale.y = 0.1;   // Head diameter
+            arrow.scale.z = 0.1;   // Head length
+
+            // Set color (blue with transparency)
+            arrow.color.r = 0.0;
+            arrow.color.g = 0.0;
+            arrow.color.b = 1.0;
+            arrow.color.a = 0.6;
+
+            marker_array.markers.push_back(arrow);
+        }
+    }
+    // Publish marker array
+    marker_pub->publish(marker_array);
 }
 
 int main(int argc, char** argv) {
