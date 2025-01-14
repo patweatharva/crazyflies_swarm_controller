@@ -1,6 +1,6 @@
 boid_params:
   ros__parameters:
-    separation_weight: 0.3
+    separation_weight: 1.5
     alignment_weight: 0.8
     cohesion_weight: 0.2
     move_to_point_weight: 0.4
@@ -28,17 +28,20 @@ perceptive_field_node:
     # adjMatrix: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # No connections
     # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4, 4->1
     # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
-    adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0] # Stubborn Agent 1
-    # adjMatrix: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0] # Stubborn Agent 2
-    formation_name: "square"
-    # formation_name: "line"
+    # adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0] # Stubborn Agent 1
+    adjMatrix: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0] # Stubborn Agent 2
+    # adjMatrix: [0., 0., 0., 0., 1., 1., 0., 0., 1., 0., 1., 1., 0., 1., 0., 1., 1.,
+    #    1., 0., 1., 1., 0., 1., 1., 0., 1., 1., 1., 0., 1., 0., 1., 1., 1.,
+    #    1., 0.] # Hexagon
+    # formation_name: "square"
+    formation_name: "line"
     # formation_name: "circle"
     # formation_name: "hexagon"
     # formation_name: "triangle"
     # formation_name: "star"
     # formation_name: "grid"
-    side_length: 0.75 # For square, hexagon, triangle, star (polygons)
+    side_length: 1.5 # For square, hexagon, triangle, star (polygons)
     spacing: 1.0 # For line, grid
-    radius: 1.0 # For circle
+    radius: 2.0 # For circle
 
 

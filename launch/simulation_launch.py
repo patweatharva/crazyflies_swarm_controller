@@ -51,7 +51,7 @@ def generate_launch_description():
         # Set environment variables
         SetEnvironmentVariable('SPAWN_POSE_DOC', spawn_pose_doc),
         SetEnvironmentVariable('ENV_NAME', env_name),
-        SetEnvironmentVariable('NUM_ROB', num_rob),
+        SetEnvironmentVariable('NUM_ROBOTS', num_rob),
 
         # Add the processes to the launch description
         gazebo_process,
