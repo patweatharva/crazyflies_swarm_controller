@@ -33,9 +33,11 @@ class Boid:
         self.goal_weight = 0.3
         self.obstacle_weight = 0.5
         self.obstacles_pf_weight = 0.2
+        self.rendezvous_toogle = True
 
         self.mode = kwargs.get('mode', 'swarm') # swarm, rendezvous, or formation_control
         self.is_stubborn = kwargs.get('is_stubborn', False) # swarm, rendezvous, or formation_control
+        self.logger = kwargs['logger']
 
     def get_pos(self):
         """
@@ -211,7 +213,7 @@ class Boid:
 
         # Limit the magnitude of total_vel to self.max_speed
         magnitude = np.linalg.norm(total_vel)
-        # print(self.max_speed)
+        # self.logger.info(self.max_speed)
         if magnitude > self.max_speed:
             total_vel = (total_vel / magnitude) * self.max_speed
 
@@ -234,9 +236,29 @@ class Boid:
         total_vel: np.ndarray (1x2)
         vels: dict
         """
+        if not self.rendezvous_toogle:
+            # This allow to separete agents and tests rendezvous again if needed 
+            return self.compute_formation_velocity()
 
-        #!TODO: Needs to be completed
-        pass
+        if self.is_stubborn:
+            rendezvous = self.goal_weight * self._cmd_vel_goal()
+        else:
+            rendezvous = self.goal_weight * self._cmd_vel_rendezvous()
+
+        separation = self.separation_weight * self._cmd_vel_separation()
+    
+        total_vel = rendezvous + separation
+        magnitude = np.linalg.norm(total_vel)
+        
+        if magnitude > self.max_speed:
+            total_vel = (total_vel / magnitude) * self.max_speed
+        return total_vel, None
+
+    def _cmd_vel_rendezvous(self):
+        rendezvous_velocity = np.zeros((1,2))
+        if self.neighbours is not None and len(self.neighbours) > 0:
+            rendezvous_velocity = np.sum(self.neighbours[:,:2] - self.pos, axis=0, keepdims=True)
+        return rendezvous_velocity
 
     def compute_formation_velocity(self):
         """
@@ -270,7 +292,7 @@ class Boid:
         consensus_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
         if self.neighbours is not None and len(self.neighbours) > 0:
             vels = (self.neighbours[:,:2] - self.pos) - (self.des_neighbours_offsets - self.des_offset)
-            # print(f"Sizeeeeeeeeee is {vels.shape}")
+            # self.logger.info(f"Sizeeeeeeeeee is {vels.shape}")
             consensus_velocity = np.sum(vels, axis=0, keepdims=True)
         return consensus_velocity
 
@@ -351,7 +373,7 @@ class Boid:
         if self.goal is not None and self.pos is not None:
             d2g = self.distance_to_goal()
             # if d2g < self.tolerance:
-            #     print(f"Goal Zone reached by boid_{self.id}")
+            #     self.logger.info(f"Goal Zone reached by boid_{self.id}")
             return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
         else:
             return np.zeros((1, 2))
@@ -498,3 +520,5 @@ class Boid:
             self.max_speed = params["max_speed"]
         if "obstacle_pf_weight" in params:
             self.obstacles_pf_weight = params["obstacle_pf_weight"]
+        if "rendezvous_toogle" in params:
+            self.rendezvous_toogle = params['rendezvous_toogle']

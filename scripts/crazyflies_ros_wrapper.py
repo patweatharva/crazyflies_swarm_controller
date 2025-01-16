@@ -83,7 +83,7 @@ class BoidROSWrapper(Node):
 
         # Initialize Boid
         self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, 
-                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn)
+                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn, logger=self.get_logger())
 
         # Update params
         try:
@@ -190,6 +190,8 @@ class BoidROSWrapper(Node):
                 updated_params['max_speed'] = parameter.value.double_value
             elif parameter.name == 'obstacle_pf_weight':
                 updated_params['obstacle_pf_weight'] = parameter.value.double_value
+            elif parameter.name == 'rendezvous_toogle':
+                updated_params['rendezvous_toogle'] = parameter.value.bool_value 
 
         if updated_params:
             self.robot.update_params(updated_params)

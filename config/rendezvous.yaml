@@ -11,6 +11,7 @@ boid_params:
     perceptive_radius: 1.5
     obstacle_pf_weight: 0.0
     mode: "rendezvous"
+    rendezvous_toogle: true
 
 perceptive_field_node:
   ros__parameters:
