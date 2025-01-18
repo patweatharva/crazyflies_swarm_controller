@@ -33,7 +33,7 @@ class Boid:
         self.goal_weight = 0.3
         self.obstacle_weight = 0.5
         self.obstacles_pf_weight = 0.2
-        self.rendezvous_toogle = True
+        self.rendezvous_toogle = False
 
         self.mode = kwargs.get('mode', 'swarm') # swarm, rendezvous, or formation_control
         self.is_stubborn = kwargs.get('is_stubborn', False) # swarm, rendezvous, or formation_control
@@ -92,6 +92,7 @@ class Boid:
         neighbours: np.ndarray
         """
         self.neighbours = neighbours
+        # self.update_weights('neighbours')
 
     def set_obstacles(self, obstacle_positions: np.ndarray):
         """
@@ -101,6 +102,7 @@ class Boid:
         obstacle_positions: np.ndarray
         """
         self.obstacles = obstacle_positions
+        # self.update_weights('obstacles')
 
     def set_desired_offset(self, des_offset: np.ndarray):
         """
@@ -170,6 +172,39 @@ class Boid:
         """
         diff = abs(angle1 - angle2) % (2 * np.pi)
         return min(diff, 2 * np.pi - diff)
+    
+    def update_weights(self, tag:str):
+        cases = {'neighbours': self.neighbours, 'obstacles': self.obstacles}
+        obj = cases[tag]
+
+        if obj is None or obj.shape[0] <= 0:
+            return
+        
+        red_zone_radius = 0.2
+        green_zone_radius = red_zone_radius + 0.2
+        weights = [0.1, 0.5, 0.8]
+        
+        # Find the distance to the closest object
+        closest_obj = np.linalg.norm(obj, axis=1).min()
+        
+        # Determine new weights based on distance
+        if closest_obj < red_zone_radius:
+            weight_idx = 2  # Maximum weight
+            goal_weight_idx = 0  # Minimum weight for goal
+        elif closest_obj < green_zone_radius:
+            weight_idx = 1  # Medium weight
+            goal_weight_idx = 1  # Medium weight for goal
+        else:
+            weight_idx = 0  # Minimum weight for collisions
+            goal_weight_idx = 2  # Maximum weight for goal
+
+        # Update weights based on tag
+        if tag == 'neighbours':
+            self.separation_weight = weights[weight_idx]
+        else:
+            self.obstacle_weight = self.obstacles_pf_weight = weights[weight_idx]
+        
+        self.goal_weight = weights[goal_weight_idx]
 
     def compute_velocity(self):
         """
@@ -202,7 +237,8 @@ class Boid:
 
         # Naive approach used for testing purposes.
         separation = self.separation_weight * self._cmd_vel_separation()
-        alignment = self.alignment_weight * self._cmd_vel_alignment()
+        # alignment = self.alignment_weight * self._cmd_vel_alignment()
+        alignment = np.zeros((1,2)) 
         cohesion = self.cohesion_weight * self._cmd_vel_cohesion()
         goal = self.goal_weight * self._cmd_vel_goal()
         obstacle_pf = self.obstacles_pf_weight * self._cmd_vel_avoid_obstacle_pf()
@@ -372,7 +408,9 @@ class Boid:
         """
         if self.goal is not None and self.pos is not None:
             d2g = self.distance_to_goal()
-            # if d2g < self.tolerance:
+            if d2g < self.tolerance:
+                self.goal = None
+                return np.zeros((1, 2))
             #     self.logger.info(f"Goal Zone reached by boid_{self.id}")
             return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
         else:
