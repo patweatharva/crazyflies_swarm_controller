@@ -237,8 +237,7 @@ class Boid:
 
         # Naive approach used for testing purposes.
         separation = self.separation_weight * self._cmd_vel_separation()
-        # alignment = self.alignment_weight * self._cmd_vel_alignment()
-        alignment = np.zeros((1,2)) 
+        alignment = self.alignment_weight * self._cmd_vel_alignment()
         cohesion = self.cohesion_weight * self._cmd_vel_cohesion()
         goal = self.goal_weight * self._cmd_vel_goal()
         obstacle_pf = self.obstacles_pf_weight * self._cmd_vel_avoid_obstacle_pf()
@@ -258,7 +257,8 @@ class Boid:
             "cohesion": cohesion,
             "separation": separation,
             "move_to_point": goal,
-            "avoid_obstacles": obstacle_pf + obstacle_s2a,
+            "obstacle_s2a": obstacle_s2a,
+            "obstacle_pf": obstacle_pf,
             "overall": total_vel,
         }
 
@@ -453,7 +453,7 @@ class Boid:
                     if new_diff < best_diff:
                         best_direction = new_direction
 
-            avoid_obs_velocity = 1/(min_distance**2 + 1e-6) * np.array([[np.cos(best_direction), np.sin(best_direction)]])
+            avoid_obs_velocity = 1/(min_distance + 1e-6) * np.array([[np.cos(best_direction), np.sin(best_direction)]])
         return avoid_obs_velocity
     
     def _cmd_vel_avoid_obstacle_pf(self):

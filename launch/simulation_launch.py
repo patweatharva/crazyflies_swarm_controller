@@ -6,7 +6,7 @@ from ament_index_python.packages import get_package_share_directory
 def generate_launch_description():
     # Launch configuration variables
     spawn_pose_doc = LaunchConfiguration('spawn_pose_doc', default='four_example.txt')
-    env_name = LaunchConfiguration('env_name', default='empty_10x10')
+    env_name = LaunchConfiguration('env_name', default='simple_maze_10x10')
     num_rob = LaunchConfiguration('num_rob', default='4')
 
     # Shell script logic for waiting for Crazyflies in Gazebo

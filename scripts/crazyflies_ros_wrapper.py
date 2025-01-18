@@ -380,7 +380,8 @@ class BoidROSWrapper(Node):
             "cohesion": (0.0, 1.0, 0.0),  # Green
             "separation": (0.0, 0.0, 1.0),  # Blue
             "move_to_point": (1.0, 0.5, 0.0),  # Orange
-            "avoid_obstacles": (0.5, 0.0, 0.5),  # Purple
+            "obstacle_s2a": (0.5, 0.0, 0.5),  # Purple
+            "obstacle_pf": (0.82, 0.77, 0.91), # Light Purple
             "overall": (1.0, 1.0, 0.0),  # Yellow
         }
 
