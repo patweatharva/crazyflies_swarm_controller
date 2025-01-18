@@ -611,8 +611,8 @@ void PerceptiveFieldNode::publish_visualizations() {
                 // Unidirectional connection: Red arrow
                 arrow.type = visualization_msgs::msg::Marker::ARROW;
                 arrow.scale.x = 0.05;  // Shaft diameter
-                arrow.scale.y = 0.1;   // Head diameter
-                arrow.scale.z = 0.1;   // Head length
+                arrow.scale.y = 0.2;   // Head diameter
+                arrow.scale.z = 0.2;   // Head length
                 arrow.color.r = 1.0;  // Red
                 arrow.color.g = 0.0;
                 arrow.color.b = 0.0;

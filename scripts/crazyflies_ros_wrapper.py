@@ -334,7 +334,7 @@ class BoidROSWrapper(Node):
         path_marker.color.r = self.color[0]
         path_marker.color.g = self.color[1]
         path_marker.color.b = self.color[2]
-        path_marker.color.a = 0.8
+        path_marker.color.a = 0.5
 
         self.marker_pub.publish(MarkerArray(markers=[path_marker]))
 
