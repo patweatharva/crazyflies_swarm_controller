@@ -274,7 +274,8 @@ class Boid:
         """
         if not self.rendezvous_toogle:
             # This allow to separete agents and tests rendezvous again if needed 
-            return self.compute_formation_velocity()
+            # return self.compute_formation_velocity()
+            return np.zeros((1,2)), None
 
         if self.is_stubborn:
             rendezvous = self.goal_weight * self._cmd_vel_goal()
