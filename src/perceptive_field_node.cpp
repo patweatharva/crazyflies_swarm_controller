@@ -278,10 +278,48 @@ geometry_msgs::msg::Pose PerceptiveFieldNode::get_formation_pose(int robot_id) {
     geometry_msgs::msg::Pose formation_pose;
     
     if (formation_name == "square") {
-        double x = side_length/2.0 * ((robot_id)%2 ? 1 : -1);
-        double y = side_length/2.0 * ((robot_id)/2 ? 1 : -1);
-        formation_pose.position.x = x;
-        formation_pose.position.y = y;
+        int corners = 4; // Number of corners
+        double half_side = side_length / 2.0;
+
+        if (robot_id < corners) {
+            // Place the first 4 robots at the corners
+            double x = half_side * ((robot_id)%2 ? -1 : 1);
+            double y = half_side * ((robot_id)/2 ? 1 : -1);
+            formation_pose.position.x = x;
+            formation_pose.position.y = y;
+        } 
+        else {
+            // Remaining robots are distributed along the edges
+            int remaining_robots = number_of_robots - corners;
+            int robots_per_edge = (remaining_robots + 3) / 4; // Divide among 4 edges
+            int edge = (robot_id - corners) / robots_per_edge; // Determine edge (0 to 3)
+            int position_on_edge = (robot_id - corners) % robots_per_edge;
+            double edge_spacing = side_length / (robots_per_edge + 1); // Spacing along the edge
+
+            switch (edge) {
+                case 0: // Top edge
+                    formation_pose.position.x = -half_side + (position_on_edge + 1) * edge_spacing;
+                    formation_pose.position.y = half_side;
+                    break;
+                case 1: // Right edge
+                    formation_pose.position.x = half_side;
+                    formation_pose.position.y = half_side - (position_on_edge + 1) * edge_spacing;
+                    break;
+                case 2: // Bottom edge
+                    formation_pose.position.x = half_side - (position_on_edge + 1) * edge_spacing;
+                    formation_pose.position.y = -half_side;
+                    break;
+                case 3: // Left edge
+                    formation_pose.position.x = -half_side;
+                    formation_pose.position.y = -half_side + (position_on_edge + 1) * edge_spacing;
+                    break;
+                default:
+                    RCLCPP_ERROR(rclcpp::get_logger("PerceptiveFieldNode"),
+                                 "Invalid edge computation in square formation.");
+                    formation_pose.position.x = 0.0;
+                    formation_pose.position.y = 0.0;
+            }
+        }
     }
     else if (formation_name == "line") {
         formation_pose.position.x = spacing * (robot_id - (number_of_robots + 1)/2.0);
@@ -298,10 +336,40 @@ geometry_msgs::msg::Pose PerceptiveFieldNode::get_formation_pose(int robot_id) {
         formation_pose.position.y = side_length * sin(angle);
     }
     else if (formation_name == "triangle") {
-        double angle = 2.0 * M_PI * (robot_id) / 3.0;
-        formation_pose.position.x = side_length * cos(angle);
-        formation_pose.position.y = side_length * sin(angle);
+        double height = sqrt(3) / 2.0 * side_length; // Height of the equilateral triangle
+        int corners = 3; // Number of corners
+
+        // Define triangle corners
+        std::vector<std::pair<double, double>> corners_positions = {
+            {-side_length / 2.0, 0.0},                  // Corner A
+            {side_length / 2.0, 0.0},                   // Corner B
+            {0.0, height}                               // Corner C
+        };
+
+        if (robot_id < corners) {
+            // Assign first 3 robots to triangle corners
+            formation_pose.position.x = corners_positions[robot_id].first;
+            formation_pose.position.y = corners_positions[robot_id].second;
+        } else {
+            // Distribute remaining robots along the edges
+            int remaining_robots = number_of_robots - corners;
+            int robots_per_edge = (remaining_robots + 2) / 3; // Divide evenly among edges
+            int edge = (robot_id - corners) / robots_per_edge; // Determine which edge (0 to 2)
+            int position_on_edge = (robot_id - corners) % robots_per_edge;
+            double edge_spacing = 1.0 / (robots_per_edge + 1); // Fractional spacing along the edge
+
+            // Start and end points of the current edge
+            auto start = corners_positions[edge];
+            auto end = corners_positions[(edge + 1) % 3];
+
+            // Interpolate position along the edge
+            formation_pose.position.x = start.first + (end.first - start.first) * (position_on_edge + 1) * edge_spacing;
+            formation_pose.position.y = start.second + (end.second - start.second) * (position_on_edge + 1) * edge_spacing;
+        }
+        formation_pose.position.z = 1.0; // Default height
+        formation_pose.orientation.w = 1.0; // Default orientation (no rotation)
     }
+
     else if (formation_name == "star") {
         double angle = 2.0 * M_PI * (robot_id) / number_of_robots;
         formation_pose.position.x = side_length * cos(angle);
@@ -543,8 +611,8 @@ void PerceptiveFieldNode::publish_visualizations() {
                 // Unidirectional connection: Red arrow
                 arrow.type = visualization_msgs::msg::Marker::ARROW;
                 arrow.scale.x = 0.05;  // Shaft diameter
-                arrow.scale.y = 0.1;   // Head diameter
-                arrow.scale.z = 0.1;   // Head length
+                arrow.scale.y = 0.2;   // Head diameter
+                arrow.scale.z = 0.2;   // Head length
                 arrow.color.r = 1.0;  // Red
                 arrow.color.g = 0.0;
                 arrow.color.b = 0.0;
