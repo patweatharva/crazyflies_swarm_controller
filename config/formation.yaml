@@ -3,7 +3,7 @@ boid_params:
     separation_weight: 1.5
     alignment_weight: 0.8
     cohesion_weight: 0.2
-    move_to_point_weight: 0.4
+    move_to_point_weight: 0.1
     avoid_obstacles_weight: 0.5
     max_speed: 1.0
     obstacle_pf_weight: 0.0
@@ -30,11 +30,13 @@ perceptive_field_node:
     # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
     # adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0] # Stubborn Agent 1
     adjMatrix: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0] # Stubborn Agent 2
-    # adjMatrix: [0., 0., 0., 0., 1., 1., 0., 0., 1., 0., 1., 1., 0., 1., 0., 1., 1.,
+    # adjMatrix: [0., 1., 1., 1., 1., 1., 0., 0., 1., 0., 1., 1., 0., 1., 0., 1., 1.,
     #    1., 0., 1., 1., 0., 1., 1., 0., 1., 1., 1., 0., 1., 0., 1., 1., 1.,
     #    1., 0.] # Hexagon
-    # formation_name: "square"
-    formation_name: "line"
+    # adjMatrix: [0., 1., 1., 1., 1., 1., 0., 1., 1., 1., 1., 1., 0., 1., 1., 1., 1.,
+    #    1., 0., 1., 1., 1., 1., 1., 0.] # five
+    formation_name: "square"
+    # formation_name: "line"
     # formation_name: "circle"
     # formation_name: "hexagon"
     # formation_name: "triangle"
