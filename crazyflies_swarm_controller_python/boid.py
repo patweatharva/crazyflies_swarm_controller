@@ -22,7 +22,7 @@ class Boid:
         self.des_neighbours_offsets = None
         self.des_offset = None
         self.tolerance = 0.2  # Tolerance threshold to reach goal
-        self.crowd_radius = 0.5
+        self.crowd_radius = 0.75
         self.max_speed = kwargs["max_speed"]
         self.nav_controller = ProportionalController(self.max_speed, self.tolerance)
 
@@ -252,6 +252,10 @@ class Boid:
         else:
             com = self.goal_weight * self._cmd_vel_consensus()
 
+        mag_com = np.linalg.norm(com)
+        if mag_com > self.max_speed:
+            com = (com/mag_com) * self.max_speed
+
         separation = self.separation_weight * self._cmd_vel_separation()
 
         total_vel = com + separation
@@ -263,6 +267,12 @@ class Boid:
 
         vels = None
 
+        vels = {
+            "separation": separation,
+            "move_to_point": com,
+            "overall": total_vel,
+        }
+
         return total_vel, vels
     
     def _cmd_vel_consensus(self):
@@ -270,7 +280,6 @@ class Boid:
         consensus_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
         if self.neighbours is not None and len(self.neighbours) > 0:
             vels = (self.neighbours[:,:2] - self.pos) - (self.des_neighbours_offsets - self.des_offset)
-            # print(f"Sizeeeeeeeeee is {vels.shape}")
             consensus_velocity = np.sum(vels, axis=0, keepdims=True)
         return consensus_velocity
 
@@ -285,6 +294,7 @@ class Boid:
         """
         separation_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
         epsilon = 1e-6
+        count=0
 
         if self.neighbours is not None and len(self.neighbours) > 0:
             for neighbour in self.neighbours:
@@ -294,9 +304,10 @@ class Boid:
 
                 if distance > epsilon and distance < self.crowd_radius:  # Avoid division by zero and too large distances
                     separation_velocity += direction / (distance**2 + epsilon)  # Inverse square law with epsilon
-
+                    count+=1
             # Normalize by the number of neighbors to get the average velocity component
-            separation_velocity /= len(self.neighbours)
+            if count > 0:
+                separation_velocity /= count
 
         return separation_velocity
 

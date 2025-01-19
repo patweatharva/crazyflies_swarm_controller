@@ -121,7 +121,7 @@ class BoidROSWrapper(Node):
         self.marker_pub = self.create_publisher(MarkerArray, f'/{self.name}/markers', 10)
 
         # Timer
-        self.timer = self.create_timer(0.1, self.publish_visualizations)
+        self.timer = self.create_timer(0.05, self.publish_visualizations)
         self.velocities = None
 
     def load_yaml_params(self, yaml_file):
@@ -362,13 +362,13 @@ class BoidROSWrapper(Node):
         position_marker.pose.position.x = 0.0
         position_marker.pose.position.y = 0.0
         position_marker.pose.position.z = 0.0
-        position_marker.scale.x = self.view_radius * 2
-        position_marker.scale.y = self.view_radius * 2
-        position_marker.scale.z = 0.1
-        position_marker.color.r = 0.0
-        position_marker.color.g = 0.0
-        position_marker.color.b = 1.0
-        position_marker.color.a = 0.05
+        position_marker.scale.x = 0.15
+        position_marker.scale.y = 0.15
+        position_marker.scale.z = 0.15
+        position_marker.color.r = self.color[0]
+        position_marker.color.g = self.color[1]
+        position_marker.color.b = self.color[2]
+        position_marker.color.a = 1.0
         marker_array.markers.append(position_marker)
 
         # Velocity markers (arrows for each behaviour)
