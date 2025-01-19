@@ -1,7 +1,7 @@
 boid_params:
   ros__parameters:
     separation_weight: 0.3
-    alignment_weight: 0.8
+    alignment_weight: 0.3
     cohesion_weight: 0.2
     move_to_point_weight: 0.4
     avoid_obstacles_weight: 0.5
