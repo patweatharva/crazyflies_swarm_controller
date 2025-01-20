@@ -443,7 +443,7 @@ void PerceptiveFieldNode::timerCallback() {
             double distance_squared = dx * dx + dy * dy;
 
             if (mode == "consensus"){
-                if (!(adjMatrix[j][i] > 0)){
+                if ((change_adjMatrix_with_pf== false) && (dynamic_adjMatrix== false) && (adjMatrix[j][i] <= 0)){
                     continue;
                 }else{
                     if (dynamic_adjMatrix && change_adjMatrix_with_pf){

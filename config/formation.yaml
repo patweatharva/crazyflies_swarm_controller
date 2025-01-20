@@ -1,6 +1,6 @@
 boid_params:
   ros__parameters:
-    separation_weight: 1.5
+    separation_weight: 7
     alignment_weight: 0.8
     cohesion_weight: 0.2
     move_to_point_weight: 0.1
@@ -24,12 +24,14 @@ perceptive_field_node:
     mode: "consensus" # Consensus mode
     dynamic_adjMatrix: false # Dynamic adjacency matrix (true) or fixed adjacency matrix (false) throughout the simulation lifetime
     change_adjMatrix_with_pf: false # Change adjacency matrix with Perceptive Field and fov (true) or not (false)
-    # adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
+    adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
     # adjMatrix: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # No connections
     # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4, 4->1
+    # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4
     # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
     # adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0] # Stubborn Agent 1
-    adjMatrix: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0] # Stubborn Agent 2
+    # adjMatrix: [0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0] # Stubborn Agent 2
+    # adjMatrix: [0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # No spanning tree
     # adjMatrix: [0., 1., 1., 1., 1., 1., 0., 0., 1., 0., 1., 1., 0., 1., 0., 1., 1.,
     #    1., 0., 1., 1., 0., 1., 1., 0., 1., 1., 1., 0., 1., 0., 1., 1., 1.,
     #    1., 0.] # Hexagon
@@ -42,7 +44,7 @@ perceptive_field_node:
     # formation_name: "triangle"
     # formation_name: "star"
     # formation_name: "grid"
-    side_length: 1.5 # For square, hexagon, triangle, star (polygons)
+    side_length: 1.25 # For square, hexagon, triangle, star (polygons)
     spacing: 1.0 # For line, grid
     radius: 2.0 # For circle
 
