@@ -429,6 +429,20 @@ class Boid:
             return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
         else:
             return np.zeros((1, 2))
+    
+    def _cmd_vel_goal(self):
+        """
+        Calculates the velocity component for reaching the goal.
+        Using a proportional controller and arrival method.
+
+        Returns:
+        goal_velocity: np.ndarray (1x2)
+        """
+        if self.goal is not None and self.pos is not None:
+            d2g = self.distance_to_goal()
+            return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
+        else:
+            return np.zeros((1, 2))
 
     def _cmd_vel_avoid_obstacle_s2a(self):
         """
