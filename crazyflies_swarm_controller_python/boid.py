@@ -23,6 +23,7 @@ class Boid:
         self.des_offset = None
         self.tolerance = 0.2  # Tolerance threshold to reach goal
         self.crowd_radius = 0.5
+        self.obstacle_detection_threshold = 0.35
         self.max_speed = kwargs["max_speed"]
         self.nav_controller = ProportionalController(self.max_speed, self.tolerance)
 
@@ -33,9 +34,12 @@ class Boid:
         self.goal_weight = 0.3
         self.obstacle_weight = 0.5
         self.obstacles_pf_weight = 0.2
+        self.rendezvous_toogle = False
 
         self.mode = kwargs.get('mode', 'swarm') # swarm, rendezvous, or formation_control
         self.is_stubborn = kwargs.get('is_stubborn', False) # swarm, rendezvous, or formation_control
+        self.logger = kwargs.get('logger', print) # stdout
+        self.logging = kwargs.get('logging', False) # Flag to specify if you want to see terminal outputs
 
     def get_pos(self):
         """
@@ -90,6 +94,7 @@ class Boid:
         neighbours: np.ndarray
         """
         self.neighbours = neighbours
+        # self.update_weights('neighbours')
 
     def set_obstacles(self, obstacle_positions: np.ndarray):
         """
@@ -99,6 +104,7 @@ class Boid:
         obstacle_positions: np.ndarray
         """
         self.obstacles = obstacle_positions
+        # self.update_weights('obstacles')
 
     def set_desired_offset(self, des_offset: np.ndarray):
         """
@@ -168,6 +174,39 @@ class Boid:
         """
         diff = abs(angle1 - angle2) % (2 * np.pi)
         return min(diff, 2 * np.pi - diff)
+    
+    def update_weights(self, tag:str):
+        cases = {'neighbours': self.neighbours, 'obstacles': self.obstacles}
+        obj = cases[tag]
+
+        if obj is None or obj.shape[0] <= 0:
+            return
+        
+        red_zone_radius = 0.2
+        green_zone_radius = red_zone_radius + 0.2
+        weights = [0.1, 0.5, 0.8]
+        
+        # Find the distance to the closest object
+        closest_obj = np.linalg.norm(obj, axis=1).min()
+        
+        # Determine new weights based on distance
+        if closest_obj < red_zone_radius:
+            weight_idx = 2  # Maximum weight
+            goal_weight_idx = 0  # Minimum weight for goal
+        elif closest_obj < green_zone_radius:
+            weight_idx = 1  # Medium weight
+            goal_weight_idx = 1  # Medium weight for goal
+        else:
+            weight_idx = 0  # Minimum weight for collisions
+            goal_weight_idx = 2  # Maximum weight for goal
+
+        # Update weights based on tag
+        if tag == 'neighbours':
+            self.separation_weight = weights[weight_idx]
+        else:
+            self.obstacle_weight = self.obstacles_pf_weight = weights[weight_idx]
+        
+        self.goal_weight = weights[goal_weight_idx]
 
     def compute_velocity(self):
         """
@@ -179,7 +218,8 @@ class Boid:
         """
 
         if self.mode == "swarm":
-            total_vel, vels = self.compute_swarm_velocity()
+            # total_vel, vels = self.compute_swarm_velocity()
+            total_vel, vels = self._cmd_vel_total()
 
         elif self.mode == "rendezvous":
             total_vel, vels = self.compute_rendezvous_velocity()
@@ -202,7 +242,7 @@ class Boid:
         separation = self.separation_weight * self._cmd_vel_separation()
         alignment = self.alignment_weight * self._cmd_vel_alignment()
         cohesion = self.cohesion_weight * self._cmd_vel_cohesion()
-        goal = self.goal_weight * self._cmd_vel_goal()
+        goal = self.goal_weight * self._cmd_vel_goal_swarm()
         obstacle_pf = self.obstacles_pf_weight * self._cmd_vel_avoid_obstacle_pf()
         obstacle_s2a = self.obstacle_weight * self._cmd_vel_avoid_obstacle_s2a()
 
@@ -211,7 +251,7 @@ class Boid:
 
         # Limit the magnitude of total_vel to self.max_speed
         magnitude = np.linalg.norm(total_vel)
-        # print(self.max_speed)
+        # self.logger(self.max_speed)
         if magnitude > self.max_speed:
             total_vel = (total_vel / magnitude) * self.max_speed
 
@@ -220,7 +260,8 @@ class Boid:
             "cohesion": cohesion,
             "separation": separation,
             "move_to_point": goal,
-            "avoid_obstacles": obstacle_pf + obstacle_s2a,
+            "obstacle_s2a": obstacle_s2a,
+            "obstacle_pf": obstacle_pf,
             "overall": total_vel,
         }
 
@@ -234,9 +275,30 @@ class Boid:
         total_vel: np.ndarray (1x2)
         vels: dict
         """
+        if not self.rendezvous_toogle:
+            # This allow to separete agents and tests rendezvous again if needed 
+            # return self.compute_formation_velocity()
+            return np.zeros((1,2)), None
 
-        #!TODO: Needs to be completed
-        pass
+        if self.is_stubborn:
+            rendezvous = self.goal_weight * self._cmd_vel_goal()
+        else:
+            rendezvous = self.goal_weight * self._cmd_vel_rendezvous()
+
+        separation = self.separation_weight * self._cmd_vel_separation()
+    
+        total_vel = rendezvous + separation
+        magnitude = np.linalg.norm(total_vel)
+        
+        if magnitude > self.max_speed:
+            total_vel = (total_vel / magnitude) * self.max_speed
+        return total_vel, None
+
+    def _cmd_vel_rendezvous(self):
+        rendezvous_velocity = np.zeros((1,2))
+        if self.neighbours is not None and len(self.neighbours) > 0:
+            rendezvous_velocity = np.sum(self.neighbours[:,:2] - self.pos, axis=0, keepdims=True)
+        return rendezvous_velocity
 
     def compute_formation_velocity(self):
         """
@@ -270,7 +332,6 @@ class Boid:
         consensus_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
         if self.neighbours is not None and len(self.neighbours) > 0:
             vels = (self.neighbours[:,:2] - self.pos) - (self.des_neighbours_offsets - self.des_offset)
-            # print(f"Sizeeeeeeeeee is {vels.shape}")
             consensus_velocity = np.sum(vels, axis=0, keepdims=True)
         return consensus_velocity
 
@@ -340,7 +401,7 @@ class Boid:
 
         return alignment_velocity
 
-    def _cmd_vel_goal(self):
+    def _cmd_vel_goal_swarm(self):
         """
         Calculates the velocity component for reaching the goal.
         Using a proportional controller and arrival method.
@@ -350,8 +411,9 @@ class Boid:
         """
         if self.goal is not None and self.pos is not None:
             d2g = self.distance_to_goal()
-            # if d2g < self.tolerance:
-            #     print(f"Goal Zone reached by boid_{self.id}")
+            if d2g < self.tolerance:
+                self.goal = None
+                return np.zeros((1, 2))
             return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
         else:
             return np.zeros((1, 2))
@@ -371,12 +433,14 @@ class Boid:
                 return avoid_obs_velocity
 
         if self.obstacles is not None and self.obstacles.shape[0] > 0 and np.any(self.vel != 0) and self.goal is not None:
+            min_distance = np.min(np.linalg.norm(self.obstacles, axis=1))
+            if min_distance > self.obstacle_detection_threshold * 2:
+                return avoid_obs_velocity
+            
             boid_direction = np.arctan2(self.vel[0,1], self.vel[0,0]) % (2 * np.pi) # np.float64
             obs_directions = np.arctan2(self.obstacles[:, 1], self.obstacles[:, 0]) % (2 * np.pi) # (N,) 1D np.ndarray
 
             # Find the best direction with the least obstacles in FOV
-            min_distance = np.min(np.linalg.norm(self.obstacles, axis=1))
-            
             min_count = float('inf')
             best_direction = boid_direction
             for i in range(int(2*np.pi/angle_step)):
@@ -392,7 +456,7 @@ class Boid:
                     if new_diff < best_diff:
                         best_direction = new_direction
 
-            avoid_obs_velocity = 1/(min_distance**2 + 1e-6) * np.array([[np.cos(best_direction), np.sin(best_direction)]])
+            avoid_obs_velocity = 1/(min_distance + 1e-6) * np.array([[np.cos(best_direction), np.sin(best_direction)]])
         return avoid_obs_velocity
     
     def _cmd_vel_avoid_obstacle_pf(self):
@@ -412,7 +476,7 @@ class Boid:
                 direction = - obstacle_pos  # Compute direction as (1x2)
                 distance = np.linalg.norm(direction)  # Compute the distance
 
-                if distance > epsilon and distance < 0.15:  # Avoid division by zero and too large distances
+                if distance > epsilon and distance < self.obstacle_detection_threshold:  # Avoid division by zero and too large distances
                     avoid_obs_velocity += direction / (distance**2 + epsilon)  # Inverse square law with epsilon
 
             # Normalize by the number of neighbors to get the average velocity component
@@ -422,55 +486,92 @@ class Boid:
 
     def _cmd_vel_total(self):
         """
-        Calculate the total velocity using prioritized acceleration allocation.
-        Behaviors are prioritized in order: obstacle avoidance > separation > goal > alignment > cohesion
-        
+        Calculate the total velocity with flexible budgets for obstacle avoidance, separation, and other behaviors.
+        Behaviors are grouped into categories, and leftover budget from one group is passed to the next.
+
         Returns:
         total_vel: np.ndarray (1x2)
         vels: dict containing individual and combined velocities
         """
-        # Initialize velocities
+        def compute_group_velocity(behaviors, budget, vels_dict):
+            """
+            Compute the total velocity for a group of behaviors with a given budget.
+
+            Args:
+            behaviors: list of tuples [(name, behavior_func, weight)]
+            budget: float, maximum magnitude for this group
+            vels_dict: dict to store individual behavior velocities
+
+            Returns:
+            group_vel: np.ndarray (1x2), combined velocity for the group
+            remaining_budget: float, unused budget
+            """
+            group_vel = np.zeros((1, 2))
+            for name, behavior_func, weight in behaviors:
+                # Compute desired velocity for the behavior
+                desired_vel = behavior_func() * weight
+                desired_magnitude = np.linalg.norm(desired_vel)
+
+                # Scale if it exceeds the group's budget
+                if desired_magnitude > budget:
+                    desired_vel = (desired_vel / desired_magnitude) * budget
+
+                # Add to the group's total velocity
+                group_vel += desired_vel
+                group_magnitude = np.linalg.norm(group_vel)
+
+                # Ensure the group's total velocity does not exceed the budget
+                if group_magnitude > budget:
+                    group_vel = (group_vel / group_magnitude) * budget
+
+                # Store the scaled velocity for this behavior
+                vels_dict[name] = desired_vel
+
+            # Calculate remaining budget
+            used_budget = np.linalg.norm(group_vel)
+            remaining_budget = max(0, budget - used_budget)
+
+            return group_vel, remaining_budget, vels_dict
+
+        # Initialize total velocity and budgets
         total_vel = np.zeros((1, 2))
         maximum_velocity = self.max_speed
-        remaining_magnitude = maximum_velocity
-        
-        # Priority order (highest to lowest)
-        behaviors = [
-            ('avoid_obstacles', self._cmd_vel_obstacle_helper, 1.0),
-            ('separation', self._cmd_vel_separation, self.separation_weight), 
-            ('move_to_point', self._cmd_vel_goal, self.goal_weight),
+        budget1 = (2 / 3) * maximum_velocity  # Initial budget for obstacle avoidance
+        budget2 = (1 / 3) * maximum_velocity  # Initial budget for rest behaviors
+
+        # Define behavior groups
+        obstacle_behaviors = [
+            ('obstacle_pf', self._cmd_vel_avoid_obstacle_pf, self.obstacles_pf_weight),
+            ('separation', self._cmd_vel_separation, self.separation_weight),
+            ('obstacle_s2a', self._cmd_vel_avoid_obstacle_s2a, self.obstacle_weight)
+        ]
+        rest_behaviors = [
+            ('move_to_point', self._cmd_vel_goal_swarm, self.goal_weight),
             ('alignment', self._cmd_vel_alignment, self.alignment_weight),
             ('cohesion', self._cmd_vel_cohesion, self.cohesion_weight)
         ]
-        
+
         # Dictionary to store individual velocities
         vels = {}
-        
-        # Apply behaviors in priority order
-        for name, behavior_func, weight in behaviors:
-            # Get the desired velocity for this behavior
-            desired_vel = behavior_func() * weight
-            desired_magnitude = np.linalg.norm(desired_vel)
 
-            if desired_magnitude > 0:
-                # Scale the velocity if it exceeds remaining magnitude
-                if desired_magnitude > remaining_magnitude:
-                    desired_vel = (desired_vel / desired_magnitude) * remaining_magnitude
-                
-                # Update total velocity and remaining magnitude
-                total_vel += desired_vel
-                current_magnitude = np.linalg.norm(total_vel)
-                
-                # Ensure we don't exceed maximum velocity
-                if current_magnitude > maximum_velocity:
-                    total_vel = (total_vel / current_magnitude) * maximum_velocity
-                    remaining_magnitude = 0
-                else:
-                    remaining_magnitude = maximum_velocity - current_magnitude
-    
-            # Store individual velocity components
-            vels[name] = desired_vel
-        
+        # Compute velocities for the first group (obstacle avoidance)
+        obstacle_vel, remaining_budget1, vels = compute_group_velocity(obstacle_behaviors, budget1, vels)
+
+        # Add leftover budget from the first group to the second group's budget
+        total_budget2 = budget2 + remaining_budget1
+
+        # Compute velocities for the second group (rest behaviors)
+        other_vel, _, vels = compute_group_velocity(rest_behaviors, total_budget2, vels)
+
+        # Combine all the velocities
+        total_vel = obstacle_vel + other_vel
+
+        # Ensure the total velocity does not exceed the maximum speed
+        total_magnitude = np.linalg.norm(total_vel)
+        if total_magnitude > maximum_velocity:
+            total_vel = (total_vel / total_magnitude) * maximum_velocity
+
+        # Store the overall velocity
         vels['overall'] = total_vel
         return total_vel, vels
     
@@ -498,3 +599,5 @@ class Boid:
             self.max_speed = params["max_speed"]
         if "obstacle_pf_weight" in params:
             self.obstacles_pf_weight = params["obstacle_pf_weight"]
+        if "rendezvous_toogle" in params:
+            self.rendezvous_toogle = params['rendezvous_toogle']

@@ -11,6 +11,7 @@ boid_params:
     perceptive_radius: 1.5
     obstacle_pf_weight: 0.0
     mode: "rendezvous"
+    rendezvous_toogle: false
 
 perceptive_field_node:
   ros__parameters:
@@ -26,9 +27,11 @@ perceptive_field_node:
     change_adjMatrix_with_pf: false # Change adjacency matrix with Perceptive Field and fov (true) or not (false)
     # adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
     # adjMatrix: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] # No connections
-    # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4, 4->1
+    # adjMatrix: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 2->3, 3->4, 4->1 (topology 1)
     # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0] # 1->2, 1->3, 2->3, 3->4, 4->1
-    adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0] # Stubborn Agent
+    # adjMatrix: [0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0] # 2->1, 1->3, 3->2, 3->4 (topology 2)
+    adjMatrix: [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0] # 1->4, 4->3, 3->2 (topology 3)
+    # adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0] # Stubborn Agent
     formation_name: "square"
     # formation_name: "line"
     # formation_name: "circle"

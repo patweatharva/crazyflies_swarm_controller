@@ -1,15 +1,14 @@
 boid_params:
   ros__parameters:
     separation_weight: 0.3
-    alignment_weight: 0.8
+    alignment_weight: 0.3
     cohesion_weight: 0.2
     move_to_point_weight: 0.4
     avoid_obstacles_weight: 0.5
     max_speed: 1.0
-    obstacle_pf_weight: 0.0
+    obstacle_pf_weight: 0.4
     min_distance: 1.0
     perceptive_radius: 1.5
-    obstacle_pf_weight: 0.0
     mode: "swarm"
 
 perceptive_field_node:
