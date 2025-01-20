@@ -38,7 +38,8 @@ class Boid:
 
         self.mode = kwargs.get('mode', 'swarm') # swarm, rendezvous, or formation_control
         self.is_stubborn = kwargs.get('is_stubborn', False) # swarm, rendezvous, or formation_control
-        self.logger = kwargs['logger']
+        self.logger = kwargs.get('logger', print) # stdout
+        self.logging = kwargs.get('logging', False) # Flag to specify if you want to see terminal outputs
 
     def get_pos(self):
         """
@@ -241,7 +242,7 @@ class Boid:
         separation = self.separation_weight * self._cmd_vel_separation()
         alignment = self.alignment_weight * self._cmd_vel_alignment()
         cohesion = self.cohesion_weight * self._cmd_vel_cohesion()
-        goal = self.goal_weight * self._cmd_vel_goal()
+        goal = self.goal_weight * self._cmd_vel_goal_swarm()
         obstacle_pf = self.obstacles_pf_weight * self._cmd_vel_avoid_obstacle_pf()
         obstacle_s2a = self.obstacle_weight * self._cmd_vel_avoid_obstacle_s2a()
 
@@ -250,7 +251,7 @@ class Boid:
 
         # Limit the magnitude of total_vel to self.max_speed
         magnitude = np.linalg.norm(total_vel)
-        # self.logger.info(self.max_speed)
+        # self.logger(self.max_speed)
         if magnitude > self.max_speed:
             total_vel = (total_vel / magnitude) * self.max_speed
 
@@ -331,7 +332,6 @@ class Boid:
         consensus_velocity = np.zeros((1, 2))  # Initialize as 1x2 array
         if self.neighbours is not None and len(self.neighbours) > 0:
             vels = (self.neighbours[:,:2] - self.pos) - (self.des_neighbours_offsets - self.des_offset)
-            # self.logger.info(f"Sizeeeeeeeeee is {vels.shape}")
             consensus_velocity = np.sum(vels, axis=0, keepdims=True)
         return consensus_velocity
 
@@ -401,7 +401,7 @@ class Boid:
 
         return alignment_velocity
 
-    def _cmd_vel_goal(self):
+    def _cmd_vel_goal_swarm(self):
         """
         Calculates the velocity component for reaching the goal.
         Using a proportional controller and arrival method.
@@ -414,7 +414,6 @@ class Boid:
             if d2g < self.tolerance:
                 self.goal = None
                 return np.zeros((1, 2))
-            #     self.logger.info(f"Goal Zone reached by boid_{self.id}")
             return self.nav_controller.compute_vel(self.pos, self.goal, d2g)
         else:
             return np.zeros((1, 2))
@@ -547,7 +546,7 @@ class Boid:
             ('obstacle_s2a', self._cmd_vel_avoid_obstacle_s2a, self.obstacle_weight)
         ]
         rest_behaviors = [
-            ('move_to_point', self._cmd_vel_goal, self.goal_weight),
+            ('move_to_point', self._cmd_vel_goal_swarm, self.goal_weight),
             ('alignment', self._cmd_vel_alignment, self.alignment_weight),
             ('cohesion', self._cmd_vel_cohesion, self.cohesion_weight)
         ]

@@ -83,7 +83,7 @@ class BoidROSWrapper(Node):
 
         # Initialize Boid
         self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, 
-                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn, logger=self.get_logger())
+                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn, logging=True, logger=self.get_logger().info)
 
         # Update params
         try:
