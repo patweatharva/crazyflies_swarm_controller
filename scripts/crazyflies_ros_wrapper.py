@@ -83,7 +83,7 @@ class BoidROSWrapper(Node):
 
         # Initialize Boid
         self.robot = Boid(id=self.robot_id, initial_vel=initial_vel, cmd_vel_freq=None, 
-                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn)
+                          max_speed=self.max_speed, mode= self.mode, is_stubborn = self.is_stubborn, logging=True, logger=self.get_logger().info)
 
         # Update params
         try:
@@ -190,6 +190,8 @@ class BoidROSWrapper(Node):
                 updated_params['max_speed'] = parameter.value.double_value
             elif parameter.name == 'obstacle_pf_weight':
                 updated_params['obstacle_pf_weight'] = parameter.value.double_value
+            elif parameter.name == 'rendezvous_toogle':
+                updated_params['rendezvous_toogle'] = parameter.value.bool_value 
 
         if updated_params:
             self.robot.update_params(updated_params)
@@ -378,7 +380,8 @@ class BoidROSWrapper(Node):
             "cohesion": (0.0, 1.0, 0.0),  # Green
             "separation": (0.0, 0.0, 1.0),  # Blue
             "move_to_point": (1.0, 0.5, 0.0),  # Orange
-            "avoid_obstacles": (0.5, 0.0, 0.5),  # Purple
+            "obstacle_s2a": (0.5, 0.0, 0.5),  # Purple
+            "obstacle_pf": (0.82, 0.77, 0.91), # Light Purple
             "overall": (1.0, 1.0, 0.0),  # Yellow
         }
 

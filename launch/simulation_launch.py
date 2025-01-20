@@ -6,7 +6,7 @@ from ament_index_python.packages import get_package_share_directory
 def generate_launch_description():
     # Launch configuration variables
     spawn_pose_doc = LaunchConfiguration('spawn_pose_doc', default='four_example.txt')
-    env_name = LaunchConfiguration('env_name', default='empty_10x10')
+    env_name = LaunchConfiguration('env_name', default='simple_maze_10x10')
     num_rob = LaunchConfiguration('num_rob', default='4')
 
     # Shell script logic for waiting for Crazyflies in Gazebo
@@ -20,7 +20,7 @@ def generate_launch_description():
     # Start Gazebo simulation
     gazebo_command = [
         'bash', '-c',
-        f"/home/ros/ros_ws/src/mrs_crazyflies/launch/sitl_multiagent_text.sh -m crazyflie -f $(echo $SPAWN_POSE_DOC) -w $(echo $ENV_NAME)"
+        f"/root/CrazySim/ros2_ws/src/mrs_crazyflies/launch/sitl_multiagent_text.sh -m crazyflie -f $(echo $SPAWN_POSE_DOC) -w $(echo $ENV_NAME)"
     ]
     gazebo_process = ExecuteProcess(
         cmd=gazebo_command,
@@ -40,7 +40,7 @@ def generate_launch_description():
     # Start the map server
     map_server_command = [
         'bash', '-c',
-        f"{wait_for_cf_gazebo_function} ros2 launch mrs_crazyflies map_server_launch.py map_yaml:=/home/ros/ros_ws/src/mrs_crazyflies/maps/$(echo $ENV_NAME)/$(echo $ENV_NAME).yaml"
+        f"{wait_for_cf_gazebo_function} ros2 launch mrs_crazyflies map_server_launch.py map_yaml:=/root/CrazySim/ros2_ws/src/mrs_crazyflies/maps/$(echo $ENV_NAME)/$(echo $ENV_NAME).yaml"
     ]
     map_server_process = ExecuteProcess(
         cmd=map_server_command,
