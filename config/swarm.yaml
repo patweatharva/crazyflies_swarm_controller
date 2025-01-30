@@ -1,20 +1,21 @@
 boid_params:
   ros__parameters:
-    separation_weight: 0.3
+    separation_weight: 0.1
     alignment_weight: 0.3
     cohesion_weight: 0.2
     move_to_point_weight: 0.4
     avoid_obstacles_weight: 0.5
-    max_speed: 1.0
+    max_speed: 0.7
     obstacle_pf_weight: 0.4
     min_distance: 1.0
     perceptive_radius: 1.5
     mode: "swarm"
+    landing:  False
 
 perceptive_field_node:
   ros__parameters:
-    num_of_robots: 4
-    view_radius: 4.0
+    num_of_robots: 3
+    view_radius: 10.0
     view_fov_alpha: 3.14
     view_fov_azimuth: 1.57
     obstacle_threshold: 50.0
