@@ -469,6 +469,7 @@ void PerceptiveFieldNode::timerCallback() {
                             continue;
                         }
                     }else{
+                        RCLCPP_INFO(this->get_logger(), "Hello, Atharvva");
                         neighbors.push_back(other_odom);
                         pf_msg.formation_pose.push_back(formation_poses[j]);
                     }
@@ -500,7 +501,7 @@ void PerceptiveFieldNode::timerCallback() {
             }
         }
         
-        // RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %zu", i, neighbors.size());
+        RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %zu", i, neighbors.size());
         // RCLCPP_INFO(this->get_logger(), "Formation poses for robot %d: %zu", i, pf_msg.formation_pose.size());
         // RCLCPP_INFO(this->get_logger(), "Formation pose for robot %d: %f, %f", i, formation_poses[i].position.x, formation_poses[i].position.y);
 

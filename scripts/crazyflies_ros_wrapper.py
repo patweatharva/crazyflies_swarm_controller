@@ -42,6 +42,8 @@ class BoidROSWrapper(Node):
             get_package_share_directory('crazyflies_swarm_controller'), 'config', 'swarm.yaml'
         )
 
+        self.hover = False
+
         # Load parameters from the YAML file
         try:
             params, self.view_radius = self.load_yaml_params(yaml_file)
@@ -171,21 +173,30 @@ class BoidROSWrapper(Node):
         Args:
             vel (1 by 2 array): np.ndarray
         """
+        cmd = Twist()
+        if not self.hover:
+            cmd.linear.z = 0.1
+            self.cmd_vel_pub.publish(cmd)
+            self.hover = True
+            
         if not self.land:
-            cmd = Twist()
             cmd.linear.x = vel[0, 0]
             cmd.linear.y = vel[0, 1]
             self.cmd_vel_pub.publish(cmd)
         else:
-            self.get_logger().info(f"Landing {self.name}")
-            req = NotifySetpointsStop.Request()
-            self.notify_client.call_async(req)
-            req = Land.Request()
-            req.height = 0.0
-            req.duration = rclpy.duration.Duration(seconds=2.0).to_msg()
-            self.land_client.call_async(req)
-            self.cf_has_taken_off = False
-            self.received_first_cmd_vel = False
+            # self.get_logger().info(f"Landing {self.name}")
+            # req = NotifySetpointsStop.Request()
+            # self.notify_client.call_async(req)
+            # req = Land.Request()
+            # req.height = 0.0
+            # req.duration = rclpy.duration.Duration(seconds=2.0).to_msg()
+            # self.land_client.call_async(req)
+            # self.cf_has_taken_off = False
+            # self.received_first_cmd_vel = False
+            cmd.linear.x = 0
+            cmd.linear.y = 0
+            cmd.linear.z = -0.5
+            self.cmd_vel_pub.publish(cmd)
 
 
     def param_callback(self, msg: ParameterEvent):
