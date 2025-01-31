@@ -9,6 +9,7 @@
 #include <geometry_msgs/msg/point.hpp>
 #include <tf2/LinearMath/Quaternion.h>
 #include "visualization_msgs/msg/marker.hpp"
+#include "rcl_interfaces/msg/set_parameters_result.hpp"
 #include "visualization_msgs/msg/marker_array.hpp"
 
 #include <vector>
@@ -49,6 +50,10 @@ private:
     std::vector<rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr> odom_subs;
     std::vector<nav_msgs::msg::Odometry> odom_data;
 
+    rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_callback_handle_;
+    bool modified_formation;
+    bool dynamic_formation;
+
     // Publisher for perceptive fields
     std::vector<rclcpp::Publisher<crazyflies_swarm_controller::msg::PerceptiveField>::SharedPtr> pf_pubs;
 
@@ -67,6 +72,7 @@ private:
     void odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg, int robot_id);
     void timerCallback();
     void publish_visualizations();
+    rcl_interfaces::msg::SetParametersResult param_callback(const std::vector<rclcpp::Parameter> &parameters);
     // Helper function for line-of-sight check
     bool hasLineOfSight(const geometry_msgs::msg::Point& start, const geometry_msgs::msg::Point& end);
 
