@@ -74,6 +74,8 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
             RCLCPP_INFO(this->get_logger(), "Flattened vector element %zu: %f", i, flattened_vector[i]);
         };
 
+        modified_formation = false;
+
         this->update_adjMatrix(flattened_vector);
 
         this->declare_parameter<bool>("dynamic_adjMatrix", true);
@@ -83,18 +85,33 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
         this->get_parameter("change_adjMatrix_with_pf", change_adjMatrix_with_pf);
 
         this->declare_parameter<std::string>("formation_name", "square");
-        if (this->get_parameter("formation_name", formation_name)) {
-            if ((formation_name == "square") || (formation_name == "hexagon") || (formation_name == "pentagon") || (formation_name == "triangle") ||(formation_name == "star")) {
-                this->declare_parameter<double>("side_length", 1.0);
-                this->get_parameter("side_length", side_length);
-            }else if((formation_name == "line")|| (formation_name == "grid")) {
-                this->declare_parameter<double>("spacing", 1.0);
-                this->get_parameter("spacing", spacing);
-            }else if(formation_name == "circle") {
-                this->declare_parameter<double>("radius", 1.0);
-                this->get_parameter("radius", radius);
+        this->declare_parameter<bool>("dynamic_formation", false);
+
+        if (!this->get_parameter("dynamic_formation", dynamic_formation)) {
+            if (this->get_parameter("formation_name", formation_name)) {
+                if ((formation_name == "square") || (formation_name == "hexagon") || (formation_name == "pentagon") || (formation_name == "triangle") ||(formation_name == "star")) {
+                    this->declare_parameter<double>("side_length", 1.0);
+                    this->get_parameter("side_length", side_length);
+                }else if((formation_name == "line")|| (formation_name == "grid") || (formation_name == "column") ) {
+                    this->declare_parameter<double>("spacing", 1.0);
+                    this->get_parameter("spacing", spacing);
+                }else if(formation_name == "circle") {
+                    this->declare_parameter<double>("radius", 1.0);
+                    this->get_parameter("radius", radius);
+                }
             }
-        };
+        }
+
+        else{
+            this->get_parameter("formation_name", formation_name);
+            this->declare_parameter<double>("side_length", 1.0);
+            this->get_parameter("side_length", side_length);
+            this->declare_parameter<double>("spacing", 1.0);
+            this->get_parameter("spacing", spacing);
+            this->declare_parameter<double>("radius", 1.0);
+            this->get_parameter("radius", radius);
+        }
+
         RCLCPP_INFO(this->get_logger(), "  formation_name: %s", formation_name.c_str());
         RCLCPP_INFO(this->get_logger(), "  side_length: %f", side_length);
         RCLCPP_INFO(this->get_logger(), "  spacing: %f", spacing);
@@ -174,6 +191,44 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
     odom_data.resize(number_of_robots);
 
     RCLCPP_INFO(this->get_logger(), "Perceptive Field Node Initialized");
+
+    // Set up parameter callback
+    param_callback_handle_ = this->add_on_set_parameters_callback(
+        std::bind(&PerceptiveFieldNode::param_callback, this, std::placeholders::_1));
+}
+
+rcl_interfaces::msg::SetParametersResult PerceptiveFieldNode::param_callback(const std::vector<rclcpp::Parameter> &parameters) {
+    rcl_interfaces::msg::SetParametersResult result;
+    result.successful = true;
+
+    for (const auto &param : parameters)
+    {
+        if (param.get_name() == "formation_name")
+        {
+            formation_name = param.as_string();
+            RCLCPP_INFO(this->get_logger(), "Updated formation: %s", formation_name.c_str());
+        }
+        else if (param.get_name() == "side_length")
+        {
+            side_length = param.as_double();  // Fix: Convert parameter to double
+            RCLCPP_INFO(this->get_logger(), "Updated side_length: %f", side_length);
+        }
+        else if (param.get_name() == "spacing")
+        {
+            spacing = param.as_double();  // Fix: Convert parameter to double
+            RCLCPP_INFO(this->get_logger(), "Updated spacing: %f", spacing);
+        }
+        else if (param.get_name() == "radius")
+        {
+            radius = param.as_double();  // Fix: Convert parameter to double
+            RCLCPP_INFO(this->get_logger(), "Updated radius: %f", radius);
+        }
+    }
+
+    modified_formation = true;
+    
+    return result;
+
 }
 
 void PerceptiveFieldNode::update_adjMatrix(std::vector<double>& new_adjMatrix_Flattened) {
@@ -325,6 +380,10 @@ geometry_msgs::msg::Pose PerceptiveFieldNode::get_formation_pose(int robot_id) {
         formation_pose.position.x = spacing * (robot_id - (number_of_robots + 1)/2.0);
         formation_pose.position.y = 0.0;
     }
+    else if (formation_name == "column") {
+        formation_pose.position.y = spacing * (robot_id - (number_of_robots + 1)/2.0);
+        formation_pose.position.x = 0.0;
+    }
     else if (formation_name == "circle") {
         double angle = 2.0 * M_PI * (robot_id) / number_of_robots;
         formation_pose.position.x = radius * cos(angle);
@@ -398,6 +457,16 @@ void PerceptiveFieldNode::timerCallback() {
     if (odom_data.size() != static_cast<std::size_t>(number_of_robots) && map.data.empty()) {
         RCLCPP_WARN(this->get_logger(), "Waiting for all odometry data to be available...");
         return;
+    }
+
+    if ((mode == "consensus") && modified_formation){
+        formation_poses.clear();  
+        for (int i = 1; i < number_of_robots+1; ++i) {
+            formation_poses.push_back(get_formation_pose(i-1));
+    }
+
+    modified_formation = false;
+
     }
 
     std::vector<double> new_adjMatrix_Flattened;
