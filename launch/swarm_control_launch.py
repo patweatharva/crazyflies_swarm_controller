@@ -36,7 +36,7 @@ def generate_launch_description():
             executable='crazyflies_ros_wrapper.py',
             name=f'crazyfly_controller{i}',    # Unique name for each instance
             namespace=f'cf_{i}',   # Namespace for isolation
-
+            output='screen'
         )
         for i in range(1, num_instances+1)
     ]

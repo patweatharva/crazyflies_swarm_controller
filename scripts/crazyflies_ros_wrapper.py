@@ -16,6 +16,7 @@ import numpy as np
 from crazyflies_swarm_controller.msg import PerceptiveField
 import os
 import yaml
+from crazyflie_interfaces.srv import Takeoff, Land, NotifySetpointsStop
 
 
 class BoidROSWrapper(Node):
@@ -40,6 +41,8 @@ class BoidROSWrapper(Node):
         yaml_file = os.path.join(
             get_package_share_directory('crazyflies_swarm_controller'), 'config', 'swarm.yaml'
         )
+
+        self.hover = False
 
         # Load parameters from the YAML file
         try:
@@ -68,6 +71,11 @@ class BoidROSWrapper(Node):
         
         while not self.params_client.wait_for_service(timeout_sec=1.0):
             self.get_logger().info('Service not available, waiting again...')
+
+        self.land_client = self.create_client(Land, f"/{self.name}/land")
+        self.notify_client = self.create_client(NotifySetpointsStop, f"/{self.name}/notify_setpoints_stop")
+
+        self.land_client.wait_for_service()
         
         request = GetParameters.Request()
         request.names = ['mode']
@@ -97,6 +105,8 @@ class BoidROSWrapper(Node):
         self.path_update_threshold = 0.1
         self.max_path_length = 1000
         self.initial_position = None
+
+        self.land = False
 
         # Generate random color
         np.random.seed(self.robot_id)
@@ -163,11 +173,31 @@ class BoidROSWrapper(Node):
         Args:
             vel (1 by 2 array): np.ndarray
         """
-
         cmd = Twist()
-        cmd.linear.x = vel[0, 0]
-        cmd.linear.y = vel[0, 1]
-        self.cmd_vel_pub.publish(cmd)
+        if not self.hover:
+            cmd.linear.z = 0.1
+            self.cmd_vel_pub.publish(cmd)
+            self.hover = True
+            
+        if not self.land:
+            cmd.linear.x = vel[0, 0]
+            cmd.linear.y = vel[0, 1]
+            self.cmd_vel_pub.publish(cmd)
+        else:
+            # self.get_logger().info(f"Landing {self.name}")
+            # req = NotifySetpointsStop.Request()
+            # self.notify_client.call_async(req)
+            # req = Land.Request()
+            # req.height = 0.0
+            # req.duration = rclpy.duration.Duration(seconds=2.0).to_msg()
+            # self.land_client.call_async(req)
+            # self.cf_has_taken_off = False
+            # self.received_first_cmd_vel = False
+            cmd.linear.x = 0
+            cmd.linear.y = 0
+            cmd.linear.z = -0.5
+            self.cmd_vel_pub.publish(cmd)
+
 
     def param_callback(self, msg: ParameterEvent):
         """
@@ -191,7 +221,9 @@ class BoidROSWrapper(Node):
             elif parameter.name == 'obstacle_pf_weight':
                 updated_params['obstacle_pf_weight'] = parameter.value.double_value
             elif parameter.name == 'rendezvous_toogle':
-                updated_params['rendezvous_toogle'] = parameter.value.bool_value 
+                updated_params['rendezvous_toogle'] = parameter.value.bool_value
+            elif parameter.name == 'landing':
+                self.land = parameter.value.bool_value
 
         if updated_params:
             self.robot.update_params(updated_params)

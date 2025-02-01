@@ -22,7 +22,7 @@ class Boid:
         self.des_neighbours_offsets = None
         self.des_offset = None
         self.tolerance = 0.2  # Tolerance threshold to reach goal
-        self.crowd_radius = 0.5
+        self.crowd_radius = 0.55
         self.obstacle_detection_threshold = 0.35
         self.max_speed = kwargs["max_speed"]
         self.nav_controller = ProportionalController(self.max_speed, self.tolerance)

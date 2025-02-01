@@ -282,6 +282,7 @@ void PerceptiveFieldNode::occupancyGridCallback(const nav_msgs::msg::OccupancyGr
 }
 
 void PerceptiveFieldNode::odomCallback(const nav_msgs::msg::Odometry::SharedPtr msg, int robot_id) {
+    RCLCPP_INFO(this->get_logger(), "Tesrting");
     odom_data[robot_id-1] = *msg;
 }
 
@@ -538,13 +539,14 @@ void PerceptiveFieldNode::timerCallback() {
                             continue;
                         }
                     }else{
+                        RCLCPP_INFO(this->get_logger(), "Hello, Atharvva");
                         neighbors.push_back(other_odom);
                         pf_msg.formation_pose.push_back(formation_poses[j]);
                     }
                 }
             }else{
-                // Check if the obstacle is within the perceptive radius
                 if ((distance_squared <= (perceptive_radius * perceptive_radius))) {
+                    // RCLCPP_INFO(this->get_logger(), "Hello, Atharvva");
                     // Transform coordinates to local frame based on current yaw
                     double dx_local = dx * std::cos(-yaw) - dy * std::sin(-yaw);
                     double dy_local = dx * std::sin(-yaw) + dy * std::cos(-yaw);
@@ -552,20 +554,24 @@ void PerceptiveFieldNode::timerCallback() {
                     // Determine if the obstacle is within the FOV
                     double d_fov = std::atan2(dy_local, dx_local);
 
-                    if (((d_fov >= lower_bound_1 && d_fov <= upper_bound_1) ||
-                        (d_fov >= lower_bound_2 && d_fov <= upper_bound_2)) &&
-                        hasLineOfSight(current_position, other_odom.pose.pose.position)) {
-                            // RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %d", i, j);
-                            neighbors.push_back(other_odom);
-                            new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
-                    }else{
-                        continue;
-                    }
+                    // if (((d_fov >= lower_bound_1 && d_fov <= upper_bound_1) ||
+                    //     (d_fov >= lower_bound_2 && d_fov <= upper_bound_2)) &&
+                    //     hasLineOfSight(current_position, other_odom.pose.pose.position)) {
+                    //         RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %d", i, j);
+                    //         neighbors.push_back(other_odom);
+                    //         new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
+                    // }else{
+                    //     continue;
+                    // }
+
+                    RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %d", i, j);
+                    neighbors.push_back(other_odom);
+                    new_adjMatrix_Flattened[j * number_of_robots + i] = 1.0;
                 }
             }
         }
         
-        // RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %zu", i, neighbors.size());
+        RCLCPP_INFO(this->get_logger(), "Neighbors for robot %d: %zu", i, neighbors.size());
         // RCLCPP_INFO(this->get_logger(), "Formation poses for robot %d: %zu", i, pf_msg.formation_pose.size());
         // RCLCPP_INFO(this->get_logger(), "Formation pose for robot %d: %f, %f", i, formation_poses[i].position.x, formation_poses[i].position.y);
 
