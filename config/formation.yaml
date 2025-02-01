@@ -25,6 +25,7 @@ perceptive_field_node:
     mode: "consensus" # Consensus mode
     dynamic_adjMatrix: false # Dynamic adjacency matrix (true) or fixed adjacency matrix (false) throughout the simulation lifetime
     change_adjMatrix_with_pf: false # Change adjacency matrix with Perceptive Field and fov (true) or not (false)
+    dynamic_formation: true
     # adjMatrix: [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0] # Fully connected
     # adjMatrix: [0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0] # Fully connected for three robots HIL
     # adjMatrix: [0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0] # Stubborn agen cf1 three robots HIL
