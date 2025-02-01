@@ -95,7 +95,5 @@ def generate_launch_description():
     )
 
     # Combine all nodes with the included launch file
-    return LaunchDescription([include_other_launch] 
-                             + crazyflies_nodes 
-                             +
+    return LaunchDescription([include_other_launch] + crazyflies_nodes +
                              [perceptive_field_node, goal_vis_node, params_server_node])
