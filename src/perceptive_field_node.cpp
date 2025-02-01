@@ -200,9 +200,6 @@ PerceptiveFieldNode::PerceptiveFieldNode() : Node("perceptive_field_node") {
 rcl_interfaces::msg::SetParametersResult PerceptiveFieldNode::param_callback(const std::vector<rclcpp::Parameter> &parameters) {
     rcl_interfaces::msg::SetParametersResult result;
     result.successful = true;
-    modified_formation = true;
-
-    RCLCPP_INFO(this->get_logger(), "Testtt");
 
     for (const auto &param : parameters)
     {
@@ -227,6 +224,8 @@ rcl_interfaces::msg::SetParametersResult PerceptiveFieldNode::param_callback(con
             RCLCPP_INFO(this->get_logger(), "Updated radius: %f", radius);
         }
     }
+
+    modified_formation = true;
     
     return result;
 
